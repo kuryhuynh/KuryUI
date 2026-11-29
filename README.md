@@ -1,39 +1,39 @@
 <div align="center">
 
-<img src="docs/icon.png" alt="PearUI icon" width="120" height="120">
+<img src="docs/icon.png" alt="KuryUI icon" width="120" height="120">
 
-# PearUI
+# KuryUI
 
 ### The best of Mac, Linux and Windows, on your Windows PC.
 
 The Mac's menu bar, Dock, instant search, All Apps, Control Center and Stage Manager. Linux's keyboard shortcuts, tiling and shell. All of it running on top of the Windows you already have. Free, open source, and fully reversible.
 
-[![Latest release](https://img.shields.io/github/v/release/guruswarupa/PearUI?style=flat-square&color=4c8a3c)](https://github.com/guruswarupa/PearUI/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/guruswarupa/PearUI/total?style=flat-square&color=4c8a3c)](https://github.com/guruswarupa/PearUI/releases)
-[![Stars](https://img.shields.io/github/stars/guruswarupa/PearUI?style=flat-square&color=4c8a3c)](https://github.com/guruswarupa/PearUI/stargazers)
+[![Latest release](https://img.shields.io/github/v/release/kuryhuynh/KuryUI?style=flat-square&color=4c8a3c)](https://github.com/kuryhuynh/KuryUI/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/kuryhuynh/KuryUI/total?style=flat-square&color=4c8a3c)](https://github.com/kuryhuynh/KuryUI/releases)
+[![Stars](https://img.shields.io/github/stars/kuryhuynh/KuryUI?style=flat-square&color=4c8a3c)](https://github.com/kuryhuynh/KuryUI/stargazers)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c8a3c?style=flat-square)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-4c8a3c?style=flat-square)
 
-[**⬇ Download for Windows**](https://github.com/guruswarupa/PearUI/releases/latest) &nbsp;·&nbsp; [Features](#what-you-get) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Contribute](CONTRIBUTING.md)
+[**⬇ Download for Windows**](https://github.com/kuryhuynh/KuryUI/releases/latest) &nbsp;·&nbsp; [Features](#what-you-get) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Contribute](CONTRIBUTING.md)
 
 <br>
 
-<img src="docs/screenshots/desktop-dark.png" alt="PearUI desktop: menu bar on top and the Dock at the bottom" width="860">
+<img src="docs/screenshots/desktop-dark.png" alt="KuryUI desktop: menu bar on top and the Dock at the bottom" width="860">
 
 </div>
 
 ---
 
-## Why PearUI?
+## Why KuryUI?
 
-Windows is powerful, but its desktop can feel cluttered. PearUI gives it a calmer, more focused look: one slim bar on top, a Dock at the bottom, one place to search, and one page for all your apps. It takes the look and feel of a Mac and the keyboard-driven, tweak-everything spirit of Linux, and keeps the Windows apps, games and drivers you rely on. It's built for people who like those worlds but need to stay on Windows.
+Windows is powerful, but its desktop can feel cluttered. KuryUI gives it a calmer, more focused look: one slim bar on top, a Dock at the bottom, one place to search, and one page for all your apps. It takes the look and feel of a Mac and the keyboard-driven, tweak-everything spirit of Linux, and keeps the Windows apps, games and drivers you rely on. It's built for people who like those worlds but need to stay on Windows.
 
 - **It sits on top of Windows.** Your files, apps, drivers, games and shortcuts all keep working.
 - **No system files are touched.** Turn any piece off in Settings, or uninstall and everything is put back.
 - **Native and light.** A real Windows app, with real blur and rounded corners, not a theme or a web page.
 - **Free and open source.** No account, no ads, no telemetry.
 
-> PearUI is an independent project. It is not affiliated with or endorsed by Apple. Mac and macOS are trademarks of Apple Inc.
+> KuryUI is an independent project. It is not affiliated with or endorsed by Apple. Mac and macOS are trademarks of Apple Inc.
 
 ---
 
@@ -54,13 +54,13 @@ The Dock holds your pinned and running apps. Icons grow as you hover, bounce whe
 
 Press **`Alt` + `Space`** (or **`Win` + `S`**) to find apps, files, settings pages and commands, or just type a sum.
 
-<img src="docs/screenshots/search-dark.png" alt="PearUI search showing 12*(3+4) = 84" width="560">
+<img src="docs/screenshots/search-dark.png" alt="KuryUI search showing 12*(3+4) = 84" width="560">
 
 ### All Apps
 
 Tap the **Windows key** for every installed app on one full-screen page, over a soft blur of your wallpaper. Type to search, swipe with two fingers to change page, and pinch to close.
 
-<img src="docs/screenshots/all-apps.png" alt="PearUI All Apps screen" width="860">
+<img src="docs/screenshots/all-apps.png" alt="KuryUI All Apps screen" width="860">
 
 **Folders:** drag one app onto another to make a folder, drop more apps on it, and drag them back out. Duplicate shortcuts for the same program are merged, so VLC shows up once.
 
@@ -68,7 +68,7 @@ Tap the **Windows key** for every installed app on one full-screen page, over a 
 
 Volume, brightness, dark mode, media controls, Stage Manager and screen mirroring, all one click away from the menu bar.
 
-<img src="docs/screenshots/control-center-dark.png" alt="PearUI Control Center" width="300">
+<img src="docs/screenshots/control-center-dark.png" alt="KuryUI Control Center" width="300">
 
 - **Wi‑Fi and Bluetooth:** left-click turns them on or off. **Right-click** to pick a network (it asks for the password if needed) or connect to a paired audio device.
 - **Dark Mode** switches the whole desktop, Windows included.
@@ -114,22 +114,22 @@ Turn on **Stage Manager** to keep one app in focus: push the pointer to the left
 
 **Hot Corners** run an action when you push the pointer into a corner: Mission Control, show the desktop, Notification Center, All Apps, Search, Stage Manager, lock, or display off.
 
-### PearUI Terminal
+### KuryUI Terminal
 
-Press **`Win` + `T`** to show PearUI's own terminal, and press it again to hide it (your tabs keep running): a frosted-glass window that lets your wallpaper show through, with a Mac-style `user@pc folder %` prompt, tabs (`Ctrl` + `Shift` + `T`) and colors that follow light and dark mode. Choose how see-through it is in Settings.
+Press **`Win` + `T`** to show KuryUI's own terminal, and press it again to hide it (your tabs keep running): a frosted-glass window that lets your wallpaper show through, with a Mac-style `user@pc folder %` prompt, tabs (`Ctrl` + `Shift` + `T`) and colors that follow light and dark mode. Choose how see-through it is in Settings.
 
-<img src="docs/screenshots/terminal-info.png" alt="PearUI Terminal over the wallpaper, running the info command" width="780">
+<img src="docs/screenshots/terminal-info.png" alt="KuryUI Terminal over the wallpaper, running the info command" width="780">
 
 - **History that lasts:** every command is saved. Press the **Up arrow** in a new session to bring back what you typed days ago, or open the history panel (`Ctrl` + `Shift` + `H`) to search it and click a command to reuse it.
 - **A Linux-style shell by default.** It starts with Bash when it's installed (the installer's Linux commands option adds it), with a `user@pc ~ %` prompt. It also finds **zsh, fish, sh, dash, PowerShell, Nushell and WSL** on your PC. Use the shell button in the top-right corner (or `Ctrl` + `Shift` + `N`) to open a tab with any of them.
 - **It remembers your shell.** Type `zsh`, `fish`, `bash`, `pwsh`... at the prompt, or pick one from the menu, and the Terminal opens with that shell next time. You can also set it in Settings → General.
-- Type **`info`** for a system summary beside the PearUI pear, in the style of fastfetch and neofetch.
+- Type **`info`** for a system summary beside the KuryUI pear, in the style of fastfetch and neofetch.
 - Copy and paste, text selection, scrollback and zoom (`Ctrl` + `+` / `-`).
 - **Every key is yours to change** in Settings → Shortcuts: new tab, copy, paste, zoom, history and the rest, plus `Win` + `T` itself.
 
 The installer can also add the everyday Linux commands to Command Prompt and style Windows Terminal to match.
 
-<img src="docs/screenshots/terminal-tabs-history.png" alt="PearUI Terminal with two tabs and the command history panel open" width="780">
+<img src="docs/screenshots/terminal-tabs-history.png" alt="KuryUI Terminal with two tabs and the command history panel open" width="780">
 
 `ls`, `grep`, `cat`, `touch`, `head`, `tail`, `which`, `sed`, `awk`, `nano` and more work right in Command Prompt, with `ll`, `la`, `pwd` and `clear` as aliases. Windows' own commands keep priority, so nothing that relies on them breaks.
 
@@ -147,7 +147,7 @@ The **Performance** page in Settings lists optional background services and priv
 
 ### Frosted glass
 
-PearUI's own windows (Settings, About This PC, the Terminal and the welcome tour) are frosted glass, so your wallpaper shows through softly, in both the light and the dark theme.
+KuryUI's own windows (Settings, About This PC, the Terminal and the welcome tour) are frosted glass, so your wallpaper shows through softly, in both the light and the dark theme.
 
 <img src="docs/screenshots/settings-general.png" alt="Settings, General page" width="640">
 
@@ -167,7 +167,7 @@ Make keyboard shortcuts for almost anything, the way you would in a Linux window
 
 - **Windows:** tile the window to a half or a corner, center it, maximize, minimize, close, or send it to the next display.
 - **Apps:** open any app, file, folder or website, run a command, or **switch to an app if it's open and start it if it isn't**.
-- **PearUI and system:** search, All Apps, Terminal, Control Center, Mission Control, Stage Manager, dark mode, lock, screenshot, volume, media keys and brightness.
+- **KuryUI and system:** search, All Apps, Terminal, Control Center, Mission Control, Stage Manager, dark mode, lock, screenshot, volume, media keys and brightness.
 
 Shortcuts work in every app and stay quiet in full-screen games and videos. `Win` + `S` (search) and `Win` + `T` (Terminal) are just shortcuts you can change.
 
@@ -178,16 +178,16 @@ Shortcuts work in every app and stay quiet in full-screen games and videos. `Win
 - **Real blur and rounded corners**, with a clean fallback if Windows' *Transparency effects* is off.
 - **Your shortcuts still work:** `Win` + `E`, `Win` + `D`, `Win` + `Tab` and the rest are untouched. `Win` + `T` opens the Terminal.
 - **Starts first at sign-in**, at high priority, so your desktop is ready quickly.
-- **The Windows taskbar** can be hidden while PearUI runs. It always comes back when PearUI quits, even after a crash.
+- **The Windows taskbar** can be hidden while KuryUI runs. It always comes back when KuryUI quits, even after a crash.
 - **Stays out of the way** of games, movies and presentations: the Windows key and Hot Corners do nothing in a full-screen app.
 
 ---
 
 ## Get started
 
-1. Download **`PearUI-Setup`** from the [latest release](https://github.com/guruswarupa/PearUI/releases/latest) and run it. No .NET and no administrator rights needed.
+1. Download **`KuryUI-Setup`** from the [latest release](https://github.com/kuryhuynh/KuryUI/releases/latest) and run it. No .NET and no administrator rights needed.
 2. Pick what you'd like set up: start at sign-in, the Mac-style Terminal, Linux commands. The defaults are a good place to start.
-3. PearUI opens a short tour. Press **`Alt` + `Space`** to search, or tap the **Windows key** to see all your apps.
+3. KuryUI opens a short tour. Press **`Alt` + `Space`** to search, or tap the **Windows key** to see all your apps.
 
 To remove it, uninstall from *Settings → Apps*. The taskbar, Terminal settings, PATH and start-up entries are restored.
 
@@ -196,10 +196,10 @@ To remove it, uninstall from *Settings → Apps*. The taskbar, Terminal settings
 ## FAQ
 
 **How do I update?**
-PearUI checks for a new release a few times a day and offers to update with one click: it downloads the installer from this project's GitHub releases, verifies it, installs it and restarts. Your settings are kept. You can also use **Settings → About → Check for Updates**, or turn automatic checks off there.
+KuryUI checks for a new release a few times a day and offers to update with one click: it downloads the installer from this project's GitHub releases, verifies it, installs it and restarts. Your settings are kept. You can also use **Settings → About → Check for Updates**, or turn automatic checks off there.
 
 **Is it safe?**
-PearUI runs as a normal app with no administrator rights and doesn't change Windows system files. The few optional changes (Terminal, Linux commands, the Performance tweaks) are opt-in and reversible. The source is all here to read.
+KuryUI runs as a normal app with no administrator rights and doesn't change Windows system files. The few optional changes (Terminal, Linux commands, the Performance tweaks) are opt-in and reversible. The source is all here to read.
 
 **Will it slow my PC down?**
 It's a native app that starts quickly and stays light. The Performance page can also free memory and CPU by switching off background services you don't use.
@@ -208,7 +208,7 @@ It's a native app that starts quickly and stays light. The Performance page can 
 The installer isn't code-signed yet. Choose *More info → Run anyway*. If *Smart App Control* is on, it blocks unsigned programs completely: turn it off in Windows Security → App & browser control.
 
 **Does it replace File Explorer or the Start menu?**
-No. File Explorer stays. You can choose whether the Windows key opens PearUI's All Apps or the normal Start menu.
+No. File Explorer stays. You can choose whether the Windows key opens KuryUI's All Apps or the normal Start menu.
 
 **Does it work on Windows 10?**
 Yes, on Windows 10 and 11. Some visual effects look best on Windows 11.
@@ -227,19 +227,29 @@ Most classic Windows apps, yes. Apps built on Chrome-style engines (Chrome, Edge
 
 ## Join in
 
-PearUI is young and moving quickly, and help is very welcome.
+KuryUI is young and moving quickly, and help is very welcome.
 
 - ⭐ **Star the repo** to help others find it.
-- 🐛 **Report a bug** or 💡 **suggest an idea** through [Issues](https://github.com/guruswarupa/PearUI/issues/new/choose).
+- 🐛 **Report a bug** or 💡 **suggest an idea** through [Issues](https://github.com/kuryhuynh/KuryUI/issues/new/choose).
 - 🛠 **Send a pull request.** Start with [CONTRIBUTING.md](CONTRIBUTING.md), which covers building, the project layout and how to submit changes.
 - 📣 **Tell a friend** who wishes Windows looked a little calmer.
+
+### Star history
+
+<a href="https://star-history.com/#kuryhuynh/KuryUI&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=kuryhuynh/KuryUI&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=kuryhuynh/KuryUI&type=Date" />
+    <img alt="Star history chart for KuryUI" src="https://api.star-history.com/svg?repos=kuryhuynh/KuryUI&type=Date" />
+  </picture>
+</a>
 
 Please read the [Code of Conduct](CODE_OF_CONDUCT.md) first, and see [SECURITY.md](SECURITY.md) if you've found a vulnerability.
 
 ## Privacy
 
-PearUI has no accounts, ads or telemetry, and keeps your data on your PC. See the [Privacy Policy](PRIVACY.md) for exactly what it stores and which network requests it makes.
+KuryUI has no accounts, ads or telemetry, and keeps your data on your PC. See the [Privacy Policy](PRIVACY.md) for exactly what it stores and which network requests it makes.
 
 ## License
 
-PearUI is released under the [MIT License](LICENSE). © 2026 Guru Swarupa.
+KuryUI is released under the [MIT License](LICENSE). © 2026 Guru Swarupa.

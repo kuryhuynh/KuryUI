@@ -45,8 +45,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PearUI-Setup
-          path: dist/PearUI-Setup-*.exe
+          name: KuryUI-Setup
+          path: dist/KuryUI-Setup-*.exe
 
       - name: Write the release notes from CHANGELOG.md
         if: github.ref_type == 'tag'
@@ -72,5 +72,5 @@ jobs:
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/PearUI-Setup-*.exe
+          files: dist/KuryUI-Setup-*.exe
           body_path: release-notes.md

@@ -1,0 +1,249 @@
+using System.IO;
+using System.Text.Json;
+using KuryUI.Native;
+using KuryUI.Shell;
+
+namespace KuryUI.Core;
+
+public class PinnedApp
+{
+    public string Name { get; set; }
+    /// <summary>Path, URI or "shell:AppsFolder\AUMID" used to launch and to get the icon.</summary>
+    public string Target { get; set; }
+    /// <summary>Optional exe path used to match running windows to this pin.</summary>
+    public string ExePath { get; set; }
+}
+
+/// <summary>A folder in All Apps (Launchpad-style). Apps are referenced by their AppsFolder id.</summary>
+public class AppFolder
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "Folder";
+    public List<string> Apps { get; set; } = new();
+}
+
+public class AppSettings
+{
+    /// <summary>The welcome tour has been completed or skipped (it opens once, on the first start).</summary>
+    public bool OnboardingDone { get; set; }
+
+    /// <summary>All Apps folders; null until the starter folders have been created.</summary>
+    public List<AppFolder> AppFolders { get; set; }
+
+    // General
+    public bool StartWithWindows { get; set; }
+    public bool HideTaskbar { get; set; }
+    /// <summary>The Windows key opens All Apps instead of the Start menu.</summary>
+    public bool ReplaceStartMenu { get; set; }
+    public string Theme { get; set; } = "System";   // System | Light | Dark | Liquid Glass
+    public string Language { get; set; } = "en";    // en | vi
+    public string Accent { get; set; } = "System";  // System | Blue | Purple | Pink | Red | Orange | Yellow | Green | Graphite
+    public bool UseBlur { get; set; } = true;
+    /// <summary>How solid the KuryUI Terminal window is (30 = very see-through, 100 = solid).</summary>
+    public int TerminalOpacity { get; set; } = 60;
+    /// <summary>The shell KuryUI Terminal starts with ("bash", "zsh", "cmd"…). Empty = Bash if installed, otherwise Command Prompt.</summary>
+    public string TerminalShell { get; set; } = "";
+    /// <summary>Key changes for KuryUI Terminal's own shortcuts (action id → keys). Missing ones use the defaults.</summary>
+    public Dictionary<string, string> TerminalKeys { get; set; } = new();
+    /// <summary>Look for a newer KuryUI in the background (a few times a day) and offer to update.</summary>
+    public bool AutoCheckUpdates { get; set; } = true;
+    /// <summary>The release tag (such as v1.3.0) the user chose to skip.</summary>
+    public string SkippedUpdate { get; set; } = "";
+    public DateTime LastUpdateCheck { get; set; } = DateTime.MinValue;
+    /// <summary>The user's keyboard shortcuts (Settings → Shortcuts).</summary>
+    public List<ShortcutBinding> Shortcuts { get; set; } = KuryUI.Shell.Shortcuts.Defaults();
+
+    // Menu bar
+    public bool MenuBarEnabled { get; set; } = true;
+    public bool MenuBarAllDisplays { get; set; } = true;
+    /// <summary>Hide the menu bar until the pointer touches the top edge of the screen.</summary>
+    public bool MenuBarAutoHide { get; set; }
+    /// <summary>Top-left menu bar icon preset: "Pear", "Apple", "Windows", or "Custom".</summary>
+    public string MenuBarLogo { get; set; } = "Pear";
+    /// <summary>Custom image file path when MenuBarLogo is "Custom".</summary>
+    public string MenuBarLogoPath { get; set; } = "";
+    public bool ClockShowSeconds { get; set; }
+    public bool ClockShowDate { get; set; } = true;
+    public bool Clock24Hour { get; set; }
+    public bool ShowBatteryPercent { get; set; } = true;
+    public bool ClipboardHistory { get; set; } = true;
+
+    // macOS-style icons from macOSicons.com / WhiteSur / Big Sur
+    /// <summary>"Original", "BigSur" (rounded-square tiles) or "WhiteSur" (the WhiteSur icon theme) for every app.</summary>
+    public string IconStyle { get; set; } = "Original";
+    /// <summary>App icon source → a style of its own (set from the app's right-click menu).</summary>
+    public Dictionary<string, string> IconStyleOverrides { get; set; } = new();
+    public bool IconStylesMigrated { get; set; }
+    /// <summary>Old setting, only read once to carry it over to IconStyle.</summary>
+    public bool BigSurIcons { get; set; }
+    public bool MacIconsEnabled { get; set; }
+    public string MacIconsApiKey { get; set; } = "";
+    /// <summary>App icon source → the downloaded icon picked for it.</summary>
+    public Dictionary<string, string> MacIconOverrides { get; set; } = new();
+    public string MacIconsMonth { get; set; } = "";
+    public int MacIconsSearches { get; set; }
+
+    /// <summary>Shake the mouse and the pointer grows so it is easy to find.</summary>
+    public bool ShakeToFindCursor { get; set; } = true;
+    /// <summary>Press Space on a selected file in File Explorer or on the desktop to preview it.</summary>
+    public bool QuickLook { get; set; } = true;
+    /// <summary>A Finder-style right-click menu in File Explorer and on the desktop.</summary>
+    public bool MacContextMenu { get; set; } = true;
+    /// <summary>Set once the Win+Shift+V clipboard shortcut has been offered to an existing install.</summary>
+    public bool ClipboardShortcutAdded { get; set; }
+    /// <summary>Set once the Win+E "open File Explorer or switch to it" shortcut has been offered to an existing install.</summary>
+    public bool ExplorerShortcutAdded { get; set; }
+    /// <summary>Alt+1 … Alt+9 and Alt+0 switch to the numbered windows of the current desktop.</summary>
+    public bool WindowNumberShortcuts { get; set; } = true;
+    /// <summary>Win+1 … Win+0 switch to virtual desktops 1 … 10; Win+Shift+1 … 0 move the window in front to one.</summary>
+    public bool VirtualDesktopShortcuts { get; set; } = true;
+
+    // Dock
+    public bool DockEnabled { get; set; } = true;
+    public double DockIconSize { get; set; } = 48;
+    public bool DockMagnification { get; set; } = true;
+    public double DockMagnifiedSize { get; set; } = 80;
+    public bool DockAutoHide { get; set; } = true;
+    public bool DockShowRunningApps { get; set; } = true;
+    public bool DockTaskbarPinsApplied { get; set; }
+    public List<PinnedApp> PinnedApps { get; set; }
+
+    // Launcher
+    public bool LauncherEnabled { get; set; } = true;
+    public string LauncherHotkey { get; set; } = "Alt+Space";
+    public bool LauncherSearchFiles { get; set; } = true;
+
+    // All Apps (Launchpad-style grid)
+    public bool DockShowAllApps { get; set; } = true;
+    public string AllAppsHotkey { get; set; } = "Alt+F1";
+
+    // Desktop: Stage Manager, Left-edge quick switcher & Hot Corners
+    public bool StageManager { get; set; }
+    /// <summary>Hover the left screen edge to quickly switch between open windows without hiding others.</summary>
+    public bool LeftEdgeSwitcher { get; set; } = true;
+    public string HotCornerTopLeft { get; set; } = "None";
+    public string HotCornerTopRight { get; set; } = "None";
+    public string HotCornerBottomLeft { get; set; } = "Mission Control";
+    public string HotCornerBottomRight { get; set; } = "Desktop";
+
+    // Windows
+    public bool WindowControlsEnabled { get; set; }
+    /// <summary>"Left" (macOS) or "Right" (in place of the Windows buttons, never covers app content).</summary>
+    public string WindowControlsPosition { get; set; } = "Left";
+    /// <summary>Hide the standard Windows minimize / maximize / close buttons.</summary>
+    public bool HideWindowsCaptionButtons { get; set; }
+    /// <summary>Keep app windows out of the menu bar / Dock / Stage Manager area.</summary>
+    public bool KeepWindowsClear { get; set; } = true;
+}
+
+public static class SettingsStore
+{
+    public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KuryUI");
+    private static readonly string FilePath = Path.Combine(Folder, "settings.json");
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    public static AppSettings Current { get; private set; } = new();
+
+    /// <summary>Raised (on the UI thread) after settings were saved.</summary>
+    public static event Action Changed;
+
+    /// <summary>Finds an earlier settings file from PearUI (preferred) or MacUI inside <paramref name="appDataDir"/>.</summary>
+    internal static string FindLegacySettingsFile(string appDataDir)
+    {
+        if (string.IsNullOrWhiteSpace(appDataDir)) return null;
+        string[] candidates =
+        {
+            Path.Combine(appDataDir, "PearUI", "settings.json"),
+            Path.Combine(appDataDir, "MacUI", "settings.json"),
+        };
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    public static void Load()
+    {
+        // One-time migration from PearUI (or earlier MacUI) into KuryUI's own folder without modifying the source install.
+        try
+        {
+            if (!File.Exists(FilePath))
+            {
+                string source = FindLegacySettingsFile(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+                if (source != null)
+                {
+                    Directory.CreateDirectory(Folder);
+                    File.Copy(source, FilePath);
+                }
+            }
+        }
+        catch { }
+
+        try
+        {
+            if (File.Exists(FilePath))
+                Current = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Options) ?? new AppSettings();
+        }
+        catch { Current = new AppSettings(); }
+
+        if (Current.PinnedApps == null || !Current.DockTaskbarPinsApplied)
+        {
+            var taskbar = TaskbarPins.Load();
+            if (taskbar.Count > 0)
+            {
+                Current.PinnedApps = taskbar;
+                Current.DockTaskbarPinsApplied = true;
+                Save(raiseEvent: false);
+            }
+            else if (Current.PinnedApps == null)
+            {
+                Current.PinnedApps = DefaultPins();
+                Current.DockTaskbarPinsApplied = true;
+                Save(raiseEvent: false);
+            }
+        }
+    }
+
+    public static void Save(bool raiseEvent = true)
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(Current, Options));
+        }
+        catch { }
+        if (raiseEvent) Changed?.Invoke();
+    }
+
+    private static List<PinnedApp> DefaultPins()
+    {
+        var taskbar = TaskbarPins.Load();
+        if (taskbar.Count > 0) return taskbar;
+
+        var list = new List<PinnedApp>();
+        void AddPath(string name, string path)
+        {
+            if (File.Exists(path)) list.Add(new PinnedApp { Name = name, Target = path, ExePath = path });
+        }
+        void AddAumid(string name, string aumid)
+        {
+            string t = @"shell:AppsFolder\" + aumid;
+            if (ShellIcons.Exists(t)) list.Add(new PinnedApp { Name = name, Target = t });
+        }
+
+        string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+
+        AddPath("File Explorer", Path.Combine(win, "explorer.exe"));
+        string edge = Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe");
+        if (!File.Exists(edge)) edge = Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe");
+        AddPath("Microsoft Edge", edge);
+        AddPath("Google Chrome", Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"));
+        AddAumid("Mail", "microsoft.windowscommunicationsapps_8wekyb3d8bbwe!microsoft.windowslive.mail");
+        AddAumid("Photos", "Microsoft.Windows.Photos_8wekyb3d8bbwe!App");
+        AddAumid("Calculator", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App");
+        AddAumid("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App");
+        AddAumid("Terminal", "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App");
+        AddAumid("Microsoft Store", "Microsoft.WindowsStore_8wekyb3d8bbwe!App");
+        AddAumid("Settings", "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel");
+        return list;
+    }
+}
