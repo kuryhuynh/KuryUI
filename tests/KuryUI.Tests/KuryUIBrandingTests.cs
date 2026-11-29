@@ -17,6 +17,7 @@ public sealed class KuryUIBrandingTests
         Assert.Equal("guruswarupa", ProjectInfo.UpstreamOwner);
         Assert.Equal("PearUI", ProjectInfo.UpstreamRepo);
         Assert.Equal("0898140910", ProjectInfo.BankAccountNumber);
+        Assert.Equal("msgswarupa@oksbi", ProjectInfo.UpiId);
     }
 
     [Fact]
@@ -30,11 +31,14 @@ public sealed class KuryUIBrandingTests
     }
 
     [Fact]
-    public void Support_ExcludesBuyMeACoffeeAndKeepsUpstreamPlusKuryhuynh()
+    public void Support_ExcludesBuyMeACoffeeShowsBothSponsorsAndKeepsContributors()
     {
-        var funding = ProjectInfo.ParseFunding("github: guruswarupa\nbuy_me_a_coffee: guruswarupa\n");
-        var only = Assert.Single(funding);
-        Assert.Equal("GitHub Sponsors", only.Title);
+        var funding = ProjectInfo.ParseFunding("github: [kuryhuynh, guruswarupa]\nbuy_me_a_coffee: guruswarupa\n");
+        Assert.Equal(2, funding.Count);
+        Assert.Equal("GitHub Sponsors (kuryhuynh)", funding[0].Title);
+        Assert.Equal("https://github.com/sponsors/kuryhuynh", funding[0].Url);
+        Assert.Equal("GitHub Sponsors (guruswarupa)", funding[1].Title);
+        Assert.Equal("https://github.com/sponsors/guruswarupa", funding[1].Url);
         Assert.DoesNotContain(funding, l => l.Title.Contains("Buy Me a Coffee", StringComparison.OrdinalIgnoreCase));
 
         var contributors = ProjectInfo.MergeContributors(

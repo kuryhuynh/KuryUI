@@ -29,6 +29,10 @@ internal static class ProjectInfo
     public const string BankAccountName = "HUYNH VAN MINH";
     public const string BankAccountNumber = "0898140910";
 
+    /// <summary>UPI (India): the original PearUI creator's payment address shown beside Bank QR.</summary>
+    public const string UpiId = "msgswarupa@oksbi";
+    public static string UpiPayload => $"upi://pay?pa={UpiId}&pn={Uri.EscapeDataString("Guru Swarupa")}&cu=INR";
+
     private static readonly HttpClient Http = CreateClient();
     private static string CacheDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KuryUI", "cache");
 
@@ -43,11 +47,14 @@ internal static class ProjectInfo
     /// <summary>Where people can chip in, read from the repository's .github/FUNDING.yml (the file GitHub's Sponsor button uses).</summary>
     public static async Task<List<FundingLink>> GetFundingAsync()
     {
-        string yaml = await FetchCachedAsync("funding-kury.yml", $"https://raw.githubusercontent.com/{Owner}/{Repo}/main/.github/FUNDING.yml", TimeSpan.FromHours(12));
+        string yaml = await FetchCachedAsync("funding-kury-v2.yml", $"https://raw.githubusercontent.com/{Owner}/{Repo}/main/.github/FUNDING.yml", TimeSpan.FromHours(12));
         var links = yaml == null ? new List<FundingLink>() : ParseFunding(yaml);
-        // Until the repository lists something (or when offline), keep GitHub Sponsors for the original creator.
+        // Until the repository lists something (or when offline), include GitHub Sponsors for both KuryUI and the original creator.
         if (links.Count == 0)
-            links.Add(new FundingLink("GitHub Sponsors", $"https://github.com/sponsors/{UpstreamOwner}"));
+        {
+            links.Add(new FundingLink($"GitHub Sponsors ({Owner})", $"https://github.com/sponsors/{Owner}"));
+            links.Add(new FundingLink($"GitHub Sponsors ({UpstreamOwner})", $"https://github.com/sponsors/{UpstreamOwner}"));
+        }
         return links;
     }
 
@@ -90,7 +97,10 @@ internal static class ProjectInfo
             if (platform.Key == null) continue;
             foreach (var name in items)
                 if (Regex.IsMatch(name, @"^[A-Za-z0-9_.\-/]+$"))
-                    links.Add(new FundingLink(platform.Title, string.Format(platform.Template, name)));
+                {
+                    string title = items.Count > 1 ? $"{platform.Title} ({name})" : platform.Title;
+                    links.Add(new FundingLink(title, string.Format(platform.Template, name)));
+                }
         }
         return links;
     }

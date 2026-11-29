@@ -86,6 +86,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
             _wallpaperPicker = null;
             SupportLinks.Children.Clear();
             BankQr.Source = null;
+            UpiQr.Source = null;
             _serviceBoxes.Clear();
             _tweakBoxes.Clear();
             IconStyleBox.ItemsSource = null;
@@ -602,23 +603,47 @@ public partial class SettingsWindow : Shell.OverlayWindow
         catch { }
     }
 
-    /// <summary>Loads the bundled MB Bank VietQR image from embedded resources.</summary>
-    private void ShowBankQr()
+    private void CopyUpi_Click(object sender, RoutedEventArgs e)
+    {
+        try { Clipboard.SetText(ProjectInfo.UpiId); UpiCopied.Text = L.Get("Copied"); }
+        catch { UpiCopied.Text = L.Get("CouldNotCopy"); }
+    }
+
+    /// <summary>Loads the bundled MB Bank VietQR image and generates the original author's UPI QR code locally.</summary>
+    private void ShowQrCodes()
     {
         BankStkText.Text = ProjectInfo.BankAccountNumber;
         BankOwnerText.Text = $"{ProjectInfo.BankName} · {ProjectInfo.BankAccountName}";
         try
         {
             using var s = typeof(App).Assembly.GetManifestResourceStream("KuryUI.bank-qr.jpg");
-            if (s == null) return;
+            if (s != null)
+            {
+                var img = new System.Windows.Media.Imaging.BitmapImage();
+                img.BeginInit();
+                img.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                img.DecodePixelWidth = 360;
+                img.StreamSource = s;
+                img.EndInit();
+                img.Freeze();
+                BankQr.Source = img;
+            }
+        }
+        catch { }
+
+        UpiIdText.Text = ProjectInfo.UpiId;
+        try
+        {
+            using var generator = new QRCoder.QRCodeGenerator();
+            using var data = generator.CreateQrCode(ProjectInfo.UpiPayload, QRCoder.QRCodeGenerator.ECCLevel.M);
+            var png = new QRCoder.PngByteQRCode(data).GetGraphic(10, new byte[] { 0, 0, 0, 255 }, new byte[] { 255, 255, 255, 255 }, drawQuietZones: true);
             var img = new System.Windows.Media.Imaging.BitmapImage();
             img.BeginInit();
             img.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-            img.DecodePixelWidth = 360;
-            img.StreamSource = s;
+            img.StreamSource = new MemoryStream(png);
             img.EndInit();
             img.Freeze();
-            BankQr.Source = img;
+            UpiQr.Source = img;
         }
         catch { }
     }
@@ -628,7 +653,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
     {
         if (_supportLoaded) return;
         _supportLoaded = true;
-        ShowBankQr();
+        ShowQrCodes();
         SupportStatus.Text = L.Get("Loading");
         ContributorsStatus.Text = L.Get("Loading");
 
