@@ -4,6 +4,11 @@ All notable changes to KuryUI are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-11-29
+
+### Added
+- **GitHub OTA Updates:** Re-enabled automatic and manual **Check for Updates** targeting `kuryhuynh/KuryUI` GitHub Releases (`Settings → About` and the top-left Menu Bar), with SHA-256 verification and silent self-update for installed copies.
+
 ## [1.6.0] - 2026-11-29
 
 ### Added
