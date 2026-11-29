@@ -4,6 +4,23 @@ All notable changes to KuryUI are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-11-29
+
+### Added
+- **KuryUI Rebrand & Isolation:** Renamed application, namespaces, processes, mutex (`KuryUI.SingleInstance.v1`), installer, and data folders (`%AppData%\KuryUI`, `%LocalAppData%\KuryUI`) so it runs cleanly without conflicting with upstream PearUI, while migrating existing `PearUI`/`MacUI` settings once on first launch.
+- **Liquid Glass Theme:** Added translucent glass Dock & action button styling with top specular gloss in `Settings → General → Theme`.
+- **Bilingual UI (English / Vietnamese):** Full live language switcher (`en` / `vi`) across Settings, Menu Bar, Dock, Launcher, All Apps, Control Center, Onboarding, and About This PC.
+- **Custom Menu Bar Logo:** Choose Pear, Apple, Windows, or upload any custom PNG/JPG/ICO image for the top-left Menu Bar button.
+- **Left-Edge Quick Window Switcher:** Move your cursor to the left edge of the screen for 3D tilted live window previews without hiding other apps.
+- **Windows Taskbar Pin Sync:** Dock automatically initializes from your Windows Taskbar pinned items (`Taskband\Favorites` + `User Pinned\TaskBar`, supporting desktop shortcuts, Squirrel apps, PWAs, File Explorer, and Store apps) with a **Sync from Taskbar** button in Settings.
+- **v1.5.5 App Icon Styles:** Integrated Original / Big Sur / WhiteSur SVG themes and optional hand-picked `macOSicons.com` icons.
+- **Support Page Updates:** Added embedded VietQR MB Bank card beside the original author's UPI QR, both GitHub Sponsors (`kuryhuynh` and `guruswarupa`), and kept upstream contributors alongside `kuryhuynh`.
+
+### Changed & Fixed
+- **Memory Optimizations:** Bounded icon LRU/Weak caches, deferred startup icon prefetching, GDI+ edge-switcher snapshots, and automatic idle working-set trimming.
+- **Dock Reliability:** Improved Dock Quit (`WM_CLOSE` + tray fallback + Save-dialog protection) and reliable foreground window activation.
+- **Standalone Updates:** Disabled automatic upstream PearUI OTA downloads so customized installs stay intact.
+
 ## [1.5.5] - 2026-11-28
 
 ### Added

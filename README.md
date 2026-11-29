@@ -33,7 +33,7 @@ Windows is powerful, but its desktop can feel cluttered. KuryUI gives it a calme
 - **Native and light.** A real Windows app, with real blur and rounded corners, not a theme or a web page.
 - **Free and open source.** No account, no ads, no telemetry.
 
-> KuryUI is an independent project. It is not affiliated with or endorsed by Apple. Mac and macOS are trademarks of Apple Inc.
+> KuryUI is an independent project forked from [PearUI](https://github.com/guruswarupa/PearUI) by [Guru Swarupa](https://github.com/guruswarupa), customized and maintained by [@kuryhuynh](https://github.com/kuryhuynh). It is not affiliated with or endorsed by Apple. Mac and macOS are trademarks of Apple Inc.
 
 ---
 
@@ -196,7 +196,7 @@ To remove it, uninstall from *Settings → Apps*. The taskbar, Terminal settings
 ## FAQ
 
 **How do I update?**
-KuryUI checks for a new release a few times a day and offers to update with one click: it downloads the installer from this project's GitHub releases, verifies it, installs it and restarts. Your settings are kept. You can also use **Settings → About → Check for Updates**, or turn automatic checks off there.
+Automatic upstream OTA updates are disabled in KuryUI so PearUI releases never overwrite your customized setup. Check the [Releases](https://github.com/kuryhuynh/KuryUI/releases) page whenever you want a newer build (your settings stay in `%AppData%\KuryUI`).
 
 **Is it safe?**
 KuryUI runs as a normal app with no administrator rights and doesn't change Windows system files. The few optional changes (Terminal, Linux commands, the Performance tweaks) are opt-in and reversible. The source is all here to read.
@@ -250,6 +250,9 @@ Please read the [Code of Conduct](CODE_OF_CONDUCT.md) first, and see [SECURITY.m
 
 KuryUI has no accounts, ads or telemetry, and keeps your data on your PC. See the [Privacy Policy](PRIVACY.md) for exactly what it stores and which network requests it makes.
 
-## License
+## Credits & License
 
-KuryUI is released under the [MIT License](LICENSE). © 2026 Guru Swarupa.
+- **Original project:** [PearUI](https://github.com/guruswarupa/PearUI) by [Guru Swarupa](https://github.com/guruswarupa)
+- **KuryUI fork & customizations:** [@kuryhuynh](https://github.com/kuryhuynh/KuryUI)
+
+KuryUI is released under the [MIT License](LICENSE). Based on [PearUI](https://github.com/guruswarupa/PearUI) © 2026 [Guru Swarupa](https://github.com/guruswarupa).
