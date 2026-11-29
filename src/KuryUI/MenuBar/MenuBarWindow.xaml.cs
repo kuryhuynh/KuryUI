@@ -514,6 +514,7 @@ public partial class MenuBarWindow : OverlayWindow
         null,
         Item(L.Pick("Welcome to KuryUI…", "Chào mừng đến với KuryUI…"), () => App.Instance.ShowOnboarding()),
         Item(L.Pick("KuryUI Settings…", "Cài đặt KuryUI…"), () => App.Instance.ShowSettings()),
+        Item(L.Pick("Check for Updates…", "Kiểm tra cập nhật…"), async () => Shell.ShortcutToast.Show("", await App.Instance.CheckForUpdates(manual: true))),
         Item(L.Pick("Quit KuryUI", "Thoát KuryUI"), () => App.Instance.Quit()));
 
     private List<GlassMenu.Entry> BuildAppMenu()

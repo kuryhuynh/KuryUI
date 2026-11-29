@@ -421,7 +421,6 @@ public partial class App : Application
     {
         Updater.CleanUp();
         MacIcons.CleanUp();
-        if (!Updater.UpdatesEnabled) return;
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
         _updateTimer.Tick += async (_, _) =>
         {
@@ -438,8 +437,6 @@ public partial class App : Application
     /// </summary>
     public async Task<string> CheckForUpdates(bool manual)
     {
-        if (!Updater.UpdatesEnabled)
-            return manual ? L.Pick($"KuryUI {Updater.Current.ToString(3)} (standalone build — automatic updates disabled).", $"KuryUI {Updater.Current.ToString(3)} (bản độc lập — đã tắt cập nhật tự động).") : "";
         var s = SettingsStore.Current;
         if (!manual && !s.AutoCheckUpdates) return "";
         try

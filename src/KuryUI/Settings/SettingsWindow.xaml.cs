@@ -137,6 +137,8 @@ public partial class SettingsWindow : Shell.OverlayWindow
         QuickLookBox.IsChecked = S.QuickLook;
         MacContextMenuBox.IsChecked = S.MacContextMenu;
         ReplaceStartMenu.IsChecked = S.ReplaceStartMenu;
+        AutoCheckUpdates.IsChecked = S.AutoCheckUpdates;
+        UpdateStatus.Text = S.LastUpdateCheck > DateTime.MinValue ? L.Pick("Last checked ", "Kiểm tra lần cuối ") + S.LastUpdateCheck.ToLocalTime().ToString("g", L.Culture) : "";
 
         foreach (ComboBoxItem item in LanguageBox.Items)
             if ((item.Tag as string) == (S.Language ?? "en")) { LanguageBox.SelectedItem = item; break; }
@@ -226,6 +228,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(QuickLookBox, v => S.QuickLook = v);
         Bool(MacContextMenuBox, v => S.MacContextMenu = v);
         Bool(ReplaceStartMenu, v => S.ReplaceStartMenu = v);
+        Bool(AutoCheckUpdates, v => S.AutoCheckUpdates = v);
         Bool(UseBlur, v => S.UseBlur = v);
         TerminalShellBox.SelectionChanged += (_, _) =>
         {
@@ -505,6 +508,14 @@ public partial class SettingsWindow : Shell.OverlayWindow
             row.Children.Add(keys); row.Children.Add(label); row.Children.Add(on); row.Children.Add(edit); row.Children.Add(remove);
             ShortcutsList.Children.Add(row);
         }
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateStatus.Text = L.Get("Checking");
+        UpdateStatus.Text = await App.Instance.CheckForUpdates(manual: true);
+        CheckUpdatesButton.IsEnabled = true;
     }
 
     // ---------- support and contributors ----------

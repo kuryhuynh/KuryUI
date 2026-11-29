@@ -196,7 +196,7 @@ To remove it, uninstall from *Settings → Apps*. The taskbar, Terminal settings
 ## FAQ
 
 **How do I update?**
-Automatic upstream OTA updates are disabled in KuryUI so PearUI releases never overwrite your customized setup. Check the [Releases](https://github.com/kuryhuynh/KuryUI/releases) page whenever you want a newer build (your settings stay in `%AppData%\KuryUI`).
+KuryUI checks its GitHub releases (`kuryhuynh/KuryUI`) a few times a day and offers to update with one click: it downloads the installer from GitHub, verifies its checksum, installs it and restarts. Your settings stay in `%AppData%\KuryUI`. You can also use **Settings → About → Check for Updates**, the top-left menu bar (**Check for Updates…**), or turn automatic checks off there.
 
 **Is it safe?**
 KuryUI runs as a normal app with no administrator rights and doesn't change Windows system files. The few optional changes (Terminal, Linux commands, the Performance tweaks) are opt-in and reversible. The source is all here to read.

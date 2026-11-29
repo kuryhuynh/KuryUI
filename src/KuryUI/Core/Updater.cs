@@ -16,9 +16,8 @@ internal sealed record ReleaseInfo(Version Version, string Tag, string Notes, st
 /// </summary>
 internal static class Updater
 {
-    /// <summary>Disabled for KuryUI custom builds so upstream PearUI releases never overwrite this app.</summary>
-    public static bool UpdatesEnabled => false;
-    private const string Repo = "guruswarupa/PearUI";
+    public static bool UpdatesEnabled => true;
+    internal const string Repo = ProjectInfo.Owner + "/" + ProjectInfo.Repo;
     private static readonly HttpClient Http = CreateClient();
 
     // For testing the update flow against a local server. Not used in normal operation.
@@ -64,33 +63,48 @@ internal static class Updater
         using var resp = await Http.GetAsync(ApiUrl, ct);
         if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return null;   // no release published yet
         resp.EnsureSuccessStatusCode();
-        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
-        var root = doc.RootElement;
+        var release = ParseReleaseJson(await resp.Content.ReadAsStringAsync(ct), Current);
+        if (release == null) return null;
 
-        string tag = root.GetProperty("tag_name").GetString() ?? "";
-        var m = System.Text.RegularExpressions.Regex.Match(tag, @"\d+\.\d+(\.\d+)?");
-        if (!m.Success || !Version.TryParse(m.Value, out var version)) return null;
-        if (version.Build < 0) version = new Version(version.Major, version.Minor, 0);
-        if (version <= Current) return null;
+        // The changelog lists every version between yours and the newest, in plain words; the release's own text is the fallback.
+        string fromChangelog = await WhatsNewAsync(release.Version, ct);
+        return string.IsNullOrWhiteSpace(fromChangelog) ? release : release with { Notes = fromChangelog };
+    }
 
-        // The Windows installer among the release's files.
-        foreach (var asset in root.GetProperty("assets").EnumerateArray())
+    internal static ReleaseInfo ParseReleaseJson(string json, Version current)
+    {
+        if (string.IsNullOrWhiteSpace(json) || current == null) return null;
+        try
         {
-            string name = asset.GetProperty("name").GetString() ?? "";
-            if (!name.StartsWith("KuryUI-Setup-", StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
-            string digest = asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() ?? "" : "";
-            string notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
-            // The changelog lists every version between yours and the newest, in plain words; the release's own text is the fallback.
-            string fromChangelog = await WhatsNewAsync(version, ct);
-            if (!string.IsNullOrWhiteSpace(fromChangelog)) notes = fromChangelog;
-            return new ReleaseInfo(
-                version, tag,
-                notes,
-                root.TryGetProperty("html_url", out var html) ? html.GetString() ?? "" : $"https://github.com/{Repo}/releases/latest",
-                name, asset.GetProperty("browser_download_url").GetString() ?? "", asset.TryGetProperty("size", out var size) ? size.GetInt64() : 0,
-                digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..] : "");
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("tag_name", out var tagEl) || tagEl.ValueKind != JsonValueKind.String) return null;
+
+            string tag = tagEl.GetString() ?? "";
+            var m = System.Text.RegularExpressions.Regex.Match(tag, @"\d+\.\d+(\.\d+)?");
+            if (!m.Success || !Version.TryParse(m.Value, out var version)) return null;
+            if (version.Build < 0) version = new Version(version.Major, version.Minor, 0);
+            if (version <= current) return null;
+
+            if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
+            foreach (var asset in assets.EnumerateArray())
+            {
+                string name = asset.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
+                if (!name.StartsWith("KuryUI-Setup-", StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                string digest = asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() ?? "" : "";
+                string notes = root.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() ?? "" : "";
+                string url = asset.TryGetProperty("browser_download_url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() ?? "" : "";
+                if (string.IsNullOrWhiteSpace(url)) continue;
+                return new ReleaseInfo(
+                    version, tag,
+                    notes,
+                    root.TryGetProperty("html_url", out var html) && html.ValueKind == JsonValueKind.String ? html.GetString() ?? "" : $"https://github.com/{Repo}/releases/latest",
+                    name, url, asset.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number ? size.GetInt64() : 0,
+                    digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..] : "");
+            }
+            return null;
         }
-        return null;   // a release without an installer is not an update
+        catch { return null; }
     }
 
     /// <summary>

@@ -57,10 +57,47 @@ public sealed class KuryUIBrandingTests
     }
 
     [Fact]
-    public async Task Updater_DisabledSoUpstreamPearUINeverOverwritesKuryUI()
+    public void Updater_TargetsKuryUIRepoAndParsesReleasesCleanly()
     {
-        Assert.False(Updater.UpdatesEnabled);
-        Assert.Null(await Updater.CheckAsync());
+        Assert.True(Updater.UpdatesEnabled);
+        Assert.Equal("kuryhuynh/KuryUI", Updater.Repo);
+
+        Assert.Null(Updater.ParseReleaseJson(null, new Version(1, 6, 0)));
+        Assert.Null(Updater.ParseReleaseJson("{bad", new Version(1, 6, 0)));
+
+        const string sampleJson = """
+            {
+              "tag_name": "v1.6.1",
+              "html_url": "https://github.com/kuryhuynh/KuryUI/releases/tag/v1.6.1",
+              "body": "Bug fixes",
+              "assets": [
+                {
+                  "name": "other.zip",
+                  "browser_download_url": "https://github.com/kuryhuynh/KuryUI/releases/download/v1.6.1/other.zip",
+                  "size": 100
+                },
+                {
+                  "name": "KuryUI-Setup-1.6.1.exe",
+                  "browser_download_url": "https://github.com/kuryhuynh/KuryUI/releases/download/v1.6.1/KuryUI-Setup-1.6.1.exe",
+                  "size": 64000000,
+                  "digest": "sha256:abcdef123456"
+                }
+              ]
+            }
+            """;
+
+        // Same or newer local version -> no update needed
+        Assert.Null(Updater.ParseReleaseJson(sampleJson, new Version(1, 6, 1)));
+        Assert.Null(Updater.ParseReleaseJson(sampleJson, new Version(1, 7, 0)));
+
+        // Older local version -> returns installer info cleanly
+        var release = Updater.ParseReleaseJson(sampleJson, new Version(1, 6, 0));
+        Assert.NotNull(release);
+        Assert.Equal(new Version(1, 6, 1), release!.Version);
+        Assert.Equal("v1.6.1", release.Tag);
+        Assert.Equal("KuryUI-Setup-1.6.1.exe", release.AssetName);
+        Assert.Equal("abcdef123456", release.Sha256);
+        Assert.Equal(64000000, release.AssetSize);
     }
 
     [Fact]

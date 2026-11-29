@@ -558,8 +558,13 @@
                     <Border Style="{StaticResource Card}" Padding="18">
                         <StackPanel>
                             <TextBlock x:Name="VersionText" FontSize="15" FontWeight="SemiBold"/>
-                            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10" Text="{DynamicResource Str.AboutDesc}"/>
-                            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,14" Text="{DynamicResource Str.AutoCheckHint}"/>
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,14" Text="{DynamicResource Str.AboutDesc}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Button x:Name="CheckUpdatesButton" Content="{DynamicResource Str.CheckForUpdates}" Style="{StaticResource AccentButton}" Click="CheckUpdates_Click"/>
+                                <TextBlock x:Name="UpdateStatus" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            </StackPanel>
+                            <CheckBox x:Name="AutoCheckUpdates" Content="{DynamicResource Str.AutoCheckUpdates}"/>
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,14" Text="{DynamicResource Str.AutoCheckHint}"/>
                             <WrapPanel>
                                 <Button Content="{DynamicResource Str.ShowWelcomeTour}" Style="{StaticResource FlatButton}" Margin="0,0,8,0" Click="Tour_Click"/>
                                 <Button Content="{DynamicResource Str.OpenSettingsFolder}" Style="{StaticResource FlatButton}" Margin="0,0,8,0" Click="OpenFolder_Click"/>
