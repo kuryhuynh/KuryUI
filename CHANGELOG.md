@@ -2,19 +2,26 @@
 
 All notable changes to KuryUI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.7.0] - 2026-12-10
 
 ### Added
 - **Merged upstream PearUI v1.5.6 – v1.6.8** (see the [PearUI changelog](https://github.com/guruswarupa/PearUI/blob/main/CHANGELOG.md) for details):
   - **Desktop widgets**: clock, date, calendar, battery, system stats, network/speed test and weather (Open-Meteo).
   - **Finder**: KuryUI's own file browser; Win+E can open it instead of File Explorer.
-  - **Activity Monitor**: process viewer; Ctrl+Shift+Esc can open it instead of Task Manager.
   - **Mac app switcher** on Alt+Tab, **Shelf** for gathering files, and a full-screen **power menu** with a countdown.
   - **Window buttons inside every app** (native `PearHook64.dll` helper) with close/minimize animations.
   - **Notifications** in KuryUI's own banners, a calendar popup with iCal links, menu bar items for input method, disks, brightness, microphone/camera in use, hidden items, a centred clock and status items from other programs.
   - **Control Center** redesign with quick tiles (Screenshot, Record, Airplane mode, Hotspot, Location, Night Light).
   - **Efficiency mode**, game detection (KuryUI windows step aside over games), Run as Administrator / Force Quit in the Dock, a Mission Control Dock button, Dock corner radius and capsule buttons.
 - Upstream's text tables (`Core/Loc*.cs`) now follow KuryUI's English / Vietnamese setting, so the new windows are translated too.
+- **Settings redesign:** a sidebar with coloured icons, a header for each page, solid (easier to read) surfaces, and a search box (`Ctrl+F`) that filters the pages and scrolls to the matching setting.
+
+### Changed
+- **Lower memory use:** window close/minimize animations keep at most 4 small snapshots instead of full-size pictures of every window (about 190 MB private memory, down from about 225 MB in 1.6.1).
+- **Force Quit** and `Ctrl+Shift+Esc` open the Windows Task Manager.
+
+### Removed
+- Upstream's custom **Activity Monitor**: Windows Task Manager does the job.
 
 ## [1.6.1] - 2026-11-29
 
