@@ -42,6 +42,7 @@ public partial class App : Application
     private WindowFitter _windowFitter;
     private Shell.StartMenuBlocker _startBlocker;
     private WindowControls.CaptionButtonHider _captionHider;
+    private WindowControls.WindowHookInjector _hookInjector;
     private int _allAppsHotkeyId;
     private bool _glassApplied;
 
@@ -108,6 +109,11 @@ public partial class App : Application
         bool quitRequested = e.Args.Any(a => a.Equals("--quit", StringComparison.OrdinalIgnoreCase));
 
         _mutex = new Mutex(true, MutexName, out bool first);
+        if (!first && e.Args.Any(a => a.Equals("--restarted", StringComparison.OrdinalIgnoreCase)))
+        {
+            // Relaunched by the previous copy, which is still shutting down: wait for its lock.
+            try { first = _mutex.WaitOne(10000); } catch (AbandonedMutexException) { first = true; }
+        }
         if (!first)
         {
             // Another instance is running: forward the request and exit.
@@ -123,27 +129,33 @@ public partial class App : Application
         _quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName);
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         ThreadPool.RegisterWaitForSingleObject(_quitEvent, (_, _) => Dispatcher.BeginInvoke(Quit), null, -1, false);
-        ThreadPool.RegisterWaitForSingleObject(_showEvent, (_, _) => Dispatcher.BeginInvoke(ShowSettings), null, -1, false);
+        ThreadPool.RegisterWaitForSingleObject(_showEvent, (_, _) => Dispatcher.BeginInvoke(() => ShowSettings()), null, -1, false);
 
         DispatcherUnhandledException += (_, ex) => { Log(ex.Exception); ex.Handled = true; };
         AppDomain.CurrentDomain.UnhandledException += (_, ex) => { Log(ex.ExceptionObject as Exception); Cleanup(); };
         TaskScheduler.UnobservedTaskException += (_, ex) => { Log(ex.Exception); ex.SetObserved(); };
         SessionEnding += (_, _) => Cleanup();
 
-        TaskbarController.RestoreIfCrashed();
-        SettingsStore.Load();
-        MacIcons.Migrate();
-        L.Apply();
-        ThemeManager.Initialize();
-        WindowTracker.Instance.Start();
-        _ = AppCatalog.Instance.LoadAsync();
-        AppCatalog.Instance.Loaded += () => Dispatcher.BeginInvoke(() =>
+        // Every start-up step runs on its own: one that fails is written to error.log (with its name) and the rest still run, so a
+        // problem in one part can't leave KuryUI running with no menu bar and no Dock.
+        Guard("restore the taskbar", TaskbarController.RestoreIfCrashed);
+        Guard("load settings", SettingsStore.Load);
+        Guard("migrate icons", MacIcons.Migrate);
+        Guard("language", () => { Loc.Init(); L.Apply(); });
+        Guard("theme", ThemeManager.Initialize);
+        Guard("efficiency mode", Efficiency.Start);   // before anything reads its polling intervals
+        Guard("window tracker", () => WindowTracker.Instance.Start());
+        Guard("app list", () =>
         {
-            WindowTracker.Instance.Refresh();
-            MemoryTrimmer.TrimSoon(3500);
+            _ = AppCatalog.Instance.LoadAsync();
+            AppCatalog.Instance.Loaded += () => Dispatcher.BeginInvoke(() =>
+            {
+                WindowTracker.Instance.Refresh();
+                MemoryTrimmer.TrimSoon(3500);
+            });
+            // Warm only pinned Dock icons at startup; All Apps & Search load on demand from the disk PNG cache.
+            ShellIcons.Prefetch(SettingsStore.Current.PinnedApps.Select(p => AppCatalog.Instance.IconFor(p.Target)), ShellIcons.PixelsFor(SettingsStore.Current.DockMagnifiedSize * 1.25));
         });
-        // Warm only pinned Dock icons at startup; All Apps & Search load on demand from the disk PNG cache.
-        ShellIcons.Prefetch(SettingsStore.Current.PinnedApps.Select(p => AppCatalog.Instance.IconFor(p.Target)), ShellIcons.PixelsFor(SettingsStore.Current.DockMagnifiedSize * 1.25));
 
         // With WhiteSur or Mixed icons, newly installed apps (and new matches) get their icon without opening Settings.
         AppCatalog.Instance.Loaded += async () =>
@@ -169,20 +181,27 @@ public partial class App : Application
         };
 
         _hotkeys = new HotkeyManager();
-        _glassApplied = Backdrop.BlurAvailable;
-        CreatePopups();
-        CreateTray();
-        _hotCorners = new Shell.HotCorners();
-        _windowFitter = new WindowFitter();
-        _captionHider = new WindowControls.CaptionButtonHider();
+        Guard("glass check", () => _glassApplied = Backdrop.BlurAvailable);
+        Guard("popups", CreatePopups);
+        Guard("tray icon", CreateTray);
+        Guard("hot corners", () =>
+        {
+            _hotCorners = new Shell.HotCorners { Interval = Efficiency.Interval(Poll.HotCorners) };
+            Efficiency.Changed += () => { if (_hotCorners != null) _hotCorners.Interval = Efficiency.Interval(Poll.HotCorners); };
+        });
+        Guard("window fitter", () => _windowFitter = new WindowFitter());
+        Guard("caption buttons", () => _captionHider = new WindowControls.CaptionButtonHider());
+        Guard("window controls hook", () => _hookInjector = new WindowControls.WindowHookInjector());
+        Guard("window animations", WindowControls.WindowAnimator.Warm);
+        Guard("window animation pictures", WindowControls.WindowAnimator.StartPriming);
 
         SettingsStore.Changed += () => Dispatcher.BeginInvoke(() => ApplySettings(false));
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(OnDisplaysChanged);
         // Transparency effects toggled in Windows (or by battery saver): rebuild surfaces in the right mode.
         SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.BeginInvoke(CheckGlassMode);
         ApplySettings(true);
-        if (SettingsStore.Current.StageManager) StageManager.StageManager.Instance.SetEnabled(true);
-        StageManager.EdgeSwitcher.Instance.SyncState();
+        Guard("stage manager", () => { if (SettingsStore.Current.StageManager) StageManager.StageManager.Instance.SetEnabled(true); });
+        Guard("edge switcher", () => StageManager.EdgeSwitcher.Instance.SyncState());
 
         // First start: greet the user once the menu bar and Dock are up.
         if (!SettingsStore.Current.OnboardingDone)
@@ -196,7 +215,17 @@ public partial class App : Application
             MemoryTrimmer.TrimSoon(5000);
         }
 
-        StartUpdateChecks();
+        Guard("update checks", StartUpdateChecks);
+        Guard("memory trimmer", MemoryTrimmer.Start);
+
+        // The High priority above is for sign-in only: once everything has loaded, go back to Normal, as Explorer runs.
+        var settle = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(30) };
+        settle.Tick += (_, _) =>
+        {
+            settle.Stop();
+            try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.Normal; } catch { }
+        };
+        settle.Start();
 
         // "KuryUI.exe --terminal": also open the Terminal once everything is up.
         if (e.Args.Any(a => a.Equals("--terminal", StringComparison.OrdinalIgnoreCase)))
@@ -228,6 +257,12 @@ public partial class App : Application
             StageManager.StageManager.Instance.SetEnabled(false);
             StageManager.StageManager.Instance.SetEnabled(true);
         }
+        if (SettingsStore.Current.ShelfEnabled)
+        {
+            Shell.ShelfWindow.Stop();
+            Shell.ShelfWindow.Start();
+        }
+        Widgets.WidgetHost.Instance.Rebuild();
     }
 
     // ===================== settings =====================
@@ -237,106 +272,196 @@ public partial class App : Application
         var a = _applied;
         bool changed(Func<AppSettings, object> f) => initial || !Equals(f(a), f(s));
 
-        ThemeManager.Apply();
-        if (changed(x => x.Language))
-        {
-            L.Apply();
-            RebuildTrayMenu();
-        }
+        Guard("apply theme", ThemeManager.Apply);
+        if (changed(x => x.Language)) Guard("language", () => { L.Apply(); RebuildTrayMenu(); });
         if (!initial && changed(x => x.UseBlur)) { CheckGlassMode(); a = Clone(s); }
 
-        if (changed(x => x.StageManager)) StageManager.StageManager.Instance.SetEnabled(s.StageManager);
-        if (changed(x => x.LeftEdgeSwitcher) || changed(x => x.StageManager)) StageManager.EdgeSwitcher.Instance.SyncState();
-
-        if (changed(x => x.ReplaceStartMenu))
+        Guard("stage manager setting", () =>
         {
-            _startBlocker?.Dispose();
-            // Always on: it also serves the user's own shortcuts. The flag only says whether the Windows key opens All Apps.
-            _startBlocker = new Shell.StartMenuBlocker(s.ReplaceStartMenu);
-        }
-        // Existing installs get the clipboard shortcut once (unless the key is already taken or they removed it later).
-        if (!s.ClipboardShortcutAdded)
-        {
-            s.ClipboardShortcutAdded = true;
-            s.Shortcuts ??= new();
-            if (!s.Shortcuts.Any(b => b.Action == "clipboard" || string.Equals(b.Keys, "Win+Shift+V", StringComparison.OrdinalIgnoreCase)))
-                s.Shortcuts.Add(new Shell.ShortcutBinding { Keys = "Win+Shift+V", Action = "clipboard" });
-            SettingsStore.Save(raiseEvent: false);
-        }
-        if (!s.ExplorerShortcutAdded)
-        {
-            s.ExplorerShortcutAdded = true;
-            s.Shortcuts ??= new();
-            if (!s.Shortcuts.Any(b => b.Action == "explorer" || string.Equals(b.Keys, "Win+E", StringComparison.OrdinalIgnoreCase)))
-                s.Shortcuts.Add(new Shell.ShortcutBinding { Keys = "Win+E", Action = "explorer" });
-            SettingsStore.Save(raiseEvent: false);
-        }
-        Shell.Shortcuts.Reload();
+            if (changed(x => x.StageManager)) StageManager.StageManager.Instance.SetEnabled(s.StageManager);
+            if (changed(x => x.LeftEdgeSwitcher) || changed(x => x.StageManager)) StageManager.EdgeSwitcher.Instance.SyncState();
 
-        if (changed(x => x.StartWithWindows)) StartupManager.Apply(s.StartWithWindows);
-
-        if (changed(x => x.HideTaskbar))
+        });
+        Guard("notifications", () =>
         {
-            if (s.HideTaskbar) TaskbarController.Hide(); else TaskbarController.Show();
-        }
+            // Notifications in KuryUI's own look (Windows' own banners are turned off while this is on).
+            if (changed(x => x.CustomNotifications))
+            {
+                if (s.CustomNotifications) { Core.NotificationService.Instance.Start(); MenuBar.NotificationBanners.Start(); }
+                else { MenuBar.NotificationBanners.Stop(); Core.NotificationService.Instance.Stop(); }
+            }
 
-        if (changed(x => x.MacContextMenu))
+        });
+        Guard("start menu key", () =>
         {
-            if (s.MacContextMenu) Shell.MacContextMenu.Instance.Start(); else Shell.MacContextMenu.Instance.Stop();
-        }
-
-        if (changed(x => x.QuickLook))
+            if (changed(x => x.ReplaceStartMenu))
+            {
+                _startBlocker?.Dispose();
+                // Always on: it also serves the user's own shortcuts. The flag only says whether the Windows key opens All Apps.
+                _startBlocker = new Shell.StartMenuBlocker(s.ReplaceStartMenu);
+            }
+        });
+        Guard("shortcuts", () =>
         {
-            if (s.QuickLook) Shell.QuickLook.Instance.Start(); else Shell.QuickLook.Instance.Stop();
-        }
+            // Existing installs get the clipboard shortcut once (unless the key is already taken or they removed it later).
+            if (!s.ClipboardShortcutAdded)
+            {
+                s.ClipboardShortcutAdded = true;
+                s.Shortcuts ??= new();
+                if (!s.Shortcuts.Any(b => b.Action == "clipboard" || string.Equals(b.Keys, "Win+Shift+V", StringComparison.OrdinalIgnoreCase)))
+                    s.Shortcuts.Add(new Shell.ShortcutBinding { Keys = "Win+Shift+V", Action = "clipboard" });
+                SettingsStore.Save(raiseEvent: false);
+            }
+            if (!s.ExplorerShortcutAdded)
+            {
+                s.ExplorerShortcutAdded = true;
+                s.Shortcuts ??= new();
+                if (!s.Shortcuts.Any(b => b.Action == "explorer" || string.Equals(b.Keys, "Win+E", StringComparison.OrdinalIgnoreCase)))
+                    s.Shortcuts.Add(new Shell.ShortcutBinding { Keys = "Win+E", Action = "explorer" });
+                SettingsStore.Save(raiseEvent: false);
+            }
+            Shell.Shortcuts.Reload();
 
-        if (changed(x => x.ShakeToFindCursor))
+        });
+        Guard("start with Windows", () =>
         {
-            if (s.ShakeToFindCursor) Shell.CursorFinder.Instance.Start(); else Shell.CursorFinder.Instance.Stop();
-        }
+            if (changed(x => x.StartWithWindows)) StartupManager.Apply(s.StartWithWindows);
 
-        if (changed(x => x.MenuBarEnabled) || changed(x => x.MenuBarAllDisplays) || changed(x => x.MenuBarAutoHide)) RebuildMenuBars();
+        });
+        Guard("taskbar", () =>
+        {
+            if (changed(x => x.HideTaskbar))
+            {
+                if (s.HideTaskbar) TaskbarController.Hide(); else TaskbarController.Show();
+            }
+
+        });
+        Guard("desktop right-click menu", () =>
+        {
+            if (changed(x => x.MacContextMenu))
+            {
+                if (s.MacContextMenu) Shell.MacContextMenu.Instance.Start(); else Shell.MacContextMenu.Instance.Stop();
+            }
+
+        });
+        Guard("quick look", () =>
+        {
+            if (changed(x => x.QuickLook))
+            {
+                if (s.QuickLook) Shell.QuickLook.Instance.Start(); else Shell.QuickLook.Instance.Stop();
+            }
+
+        });
+        Guard("shelf", () =>
+        {
+            // The Shelf reads the edge-tab setting when it starts, so either change restarts it (the saved list is kept).
+            if (changed(x => x.ShelfEnabled) || changed(x => x.ShelfEdgeTab))
+            {
+                Shell.ShelfWindow.Stop();
+                if (s.ShelfEnabled) Shell.ShelfWindow.Start();
+            }
+
+        });
+        // Every time: the host compares the saved list with its windows itself (cheap when nothing changed), and also
+        // follows the clock format and the language.
+        Guard("widgets", Widgets.WidgetHost.Instance.Apply);
+
+        Guard("app switcher", () =>
+        {
+            if (changed(x => x.MacAppSwitcher))
+            {
+                if (s.MacAppSwitcher) Shell.AppSwitcher.Instance.Start(); else Shell.AppSwitcher.Instance.Stop();
+            }
+
+        });
+        Guard("shake to find cursor", () =>
+        {
+            if (changed(x => x.ShakeToFindCursor))
+            {
+                if (s.ShakeToFindCursor) Shell.CursorFinder.Instance.Start(); else Shell.CursorFinder.Instance.Stop();
+            }
+
+        });
+        if (changed(x => x.MenuBarEnabled) || changed(x => x.MenuBarAllDisplays) || changed(x => x.MenuBarAutoHide)) Guard("menu bar", RebuildMenuBars);
         else if (changed(x => x.MenuBarLogo) || changed(x => x.MenuBarLogoPath))
         {
             foreach (var m in _menuBars) m.ApplyLogo();
         }
 
         if (changed(x => x.DockEnabled) || changed(x => x.DockIconSize) || changed(x => x.DockMagnification)
-            || changed(x => x.DockMagnifiedSize) || changed(x => x.DockAutoHide))
-            RebuildDock();
+            || changed(x => x.DockMagnifiedSize) || changed(x => x.DockAutoHide) || changed(x => x.DockCornerRadius))
+            Guard("dock", RebuildDock);
         else
-            _dock?.RebuildItems(); // pins / running-apps / All Apps item
+            Guard("dock items", () => _dock?.RebuildItems()); // pins / running-apps / All Apps item
 
-        if (changed(x => x.LauncherEnabled) || changed(x => x.LauncherHotkey)) RegisterLauncherHotkey();
-        if (changed(x => x.AllAppsHotkey))
+        Guard("hotkeys", () =>
         {
-            if (_allAppsHotkeyId != 0) _hotkeys.Unregister(_allAppsHotkeyId);
-            _allAppsHotkeyId = 0;
-            AllAppsHotkeyOk = _hotkeys.Register(s.AllAppsHotkey, ToggleAllApps, out _allAppsHotkeyId);
-            if (!AllAppsHotkeyOk) _allAppsHotkeyId = 0;
-        }
+            if (changed(x => x.LauncherEnabled) || changed(x => x.LauncherHotkey)) RegisterLauncherHotkey();
+            if (changed(x => x.AllAppsHotkey))
+            {
+                if (_allAppsHotkeyId != 0) _hotkeys.Unregister(_allAppsHotkeyId);
+                _allAppsHotkeyId = 0;
+                AllAppsHotkeyOk = _hotkeys.Register(s.AllAppsHotkey, ToggleAllApps, out _allAppsHotkeyId);
+                if (!AllAppsHotkeyOk) _allAppsHotkeyId = 0;
+            }
 
+        });
         if (!initial && changed(x => x.HideWindowsCaptionButtons)) _captionHider?.Apply();
 
-        if (changed(x => x.WindowControlsEnabled))
+        Guard("window buttons", () =>
         {
-            _trafficLights?.Close();
-            _trafficLights = null;
-            if (s.WindowControlsEnabled)
+            if (changed(x => x.WindowControlsEnabled))
             {
-                _trafficLights = new TrafficLightsWindow();
-                _trafficLights.Show();
+                _trafficLights?.Close();
+                _trafficLights = null;
+                if (s.WindowControlsEnabled)
+                {
+                    _trafficLights = new TrafficLightsWindow();
+                    _trafficLights.Show();
+                }
             }
-        }
 
+            if (changed(x => x.WindowControlsEnabled) || changed(x => x.InjectWindowControls) || changed(x => x.WindowControlsPosition)
+                || changed(x => string.Join(";", x.WindowControlsExcludedApps ?? new List<string>())))
+                _hookInjector?.Apply();
+            if (!initial && changed(x => x.WindowControlsPosition)) _trafficLights?.Follow();
+
+        });
         _applied = Clone(s);
     }
 
     private static AppSettings Clone(AppSettings s) =>
         JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(s));
 
+    // A game entering full screen changes the display mode, which would rebuild the menu bar and the Dock: new windows over the game, and it
+    // minimises itself. So rebuilds wait until no game is in front.
+    private bool _rebuildPending;
+    private DispatcherTimer _rebuildRetry;
+
+    private bool DeferWhileGameInFront()
+    {
+        if (!GameDetector.IsGameInFront()) return false;
+        _rebuildPending = true;
+        _rebuildRetry ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _rebuildRetry.Tick -= RetryRebuild;
+        _rebuildRetry.Tick += RetryRebuild;
+        _rebuildRetry.Start();
+        return true;
+    }
+
+    private void RetryRebuild(object sender, EventArgs e)
+    {
+        if (GameDetector.IsGameInFront()) return;
+        _rebuildRetry.Stop();
+        if (!_rebuildPending) return;
+        _rebuildPending = false;
+        RebuildMenuBars();
+        RebuildDock();
+    }
+
     private void RebuildMenuBars()
     {
+        if (DeferWhileGameInFront()) return;
         foreach (var m in _menuBars) m.Close();
         _menuBars.Clear();
         if (!SettingsStore.Current.MenuBarEnabled) return;
@@ -352,6 +477,7 @@ public partial class App : Application
 
     private void RebuildDock()
     {
+        if (DeferWhileGameInFront()) return;
         _dock?.Close();
         _dock = null;
         if (!SettingsStore.Current.DockEnabled) return;
@@ -383,6 +509,7 @@ public partial class App : Application
         _displayDebounce.Stop();
         RebuildMenuBars();
         RebuildDock();
+        Widgets.WidgetHost.Instance.Relayout();
     }
 
     // ===================== public API for windows =====================
@@ -406,6 +533,24 @@ public partial class App : Application
         popup.ShowAt(p.X, p.Y);
     }
 
+    /// <summary>Shows or hides the Shelf (only while it is turned on in Settings, Desktop and Stage).</summary>
+    public void ToggleShelf()
+    {
+        if (!SettingsStore.Current.ShelfEnabled) return;
+        Shell.ShelfWindow.Toggle();
+    }
+
+    /// <summary>Screen position and visible width (pixels) of a window's Dock icon; false when it has none.</summary>
+    public bool TryGetDockIconCenter(IntPtr hwnd, out System.Windows.Point center, out double iconWidthPx)
+    {
+        center = default;
+        iconWidthPx = 0;
+        return _dock != null && _dock.TryGetIconCenter(hwnd, out center, out iconWidthPx);
+    }
+
+    /// <summary>A Dock window to place other topmost windows just below, so they never cover the Dock. Zero when the Dock is hidden.</summary>
+    public IntPtr DockZAnchor() => _dock?.ZAnchor() ?? IntPtr.Zero;
+
     public bool ControlCenterOpen => _controlCenter?.IsVisible == true;
 
     public void ToggleControlCenter(Forms.Screen screen) => _controlCenter.Toggle(screen);
@@ -419,6 +564,7 @@ public partial class App : Application
     /// <summary>Starts the background checks: shortly after start-up, then a few times a day.</summary>
     private void StartUpdateChecks()
     {
+        if (PackageIdentity.IsPackaged) return;   // the Microsoft Store updates this copy
         Updater.CleanUp();
         MacIcons.CleanUp();
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
@@ -437,6 +583,8 @@ public partial class App : Application
     /// </summary>
     public async Task<string> CheckForUpdates(bool manual)
     {
+        if (PackageIdentity.IsPackaged)
+            return manual ? Loc.F("KuryUI ({0}) is updated by the Microsoft Store.", Updater.Current.ToString(3)) : "";
         var s = SettingsStore.Current;
         if (!manual && !s.AutoCheckUpdates) return "";
         try
@@ -472,9 +620,21 @@ public partial class App : Application
         _onboarding.Open();
     }
 
+    private Shell.PowerMenuWindow _powerMenu;
+
+    /// <summary>Opens the full-screen power menu, optionally with Restart, Shut Down or Log Out already counting down.</summary>
+    public void ShowPowerMenu(Shell.PowerAction? preselect = null)
+    {
+        if (_powerMenu != null) { _powerMenu.Activate(); return; }
+        _powerMenu = new Shell.PowerMenuWindow();
+        _powerMenu.Closed += (_, _) => _powerMenu = null;
+        _powerMenu.Open(preselect);
+    }
+
     public bool AllAppsHotkeyOk { get; private set; } = true;
 
-    public void ShowSettings()
+    /// <summary>Opens Settings (or brings it to the front). <paramref name="page"/> is a page tag such as "Desktop"; null keeps the current page.</summary>
+    public void ShowSettings(string page = null)
     {
         if (_settings == null)
         {
@@ -482,6 +642,7 @@ public partial class App : Application
             _settings.Closed += (_, _) => _settings = null;
             _settings.Show();
         }
+        if (page != null) _settings.ShowPage(page);
         if (_settings.WindowState == WindowState.Minimized) _settings.WindowState = WindowState.Normal;
         _settings.Activate();
     }
@@ -573,6 +734,24 @@ public partial class App : Application
     private static Drawing.Icon CreateTrayIcon() => Shell.PearLogo.CreateIcon(32);
 
     // ===================== shutdown =====================
+    /// <summary>Quits and starts KuryUI again a moment later.</summary>
+    public void Restart()
+    {
+        try
+        {
+            string exe = Environment.ProcessPath;
+            // Started through the .NET host (dotnet KuryUI.dll): start it the same way.
+            string args = System.IO.Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+                ? "\"" + typeof(App).Assembly.Location + "\" " : "";
+            // The new copy starts right away and waits for this one to let go of the single-instance lock (--restarted).
+            var psi = new System.Diagnostics.ProcessStartInfo(exe, args + "--restarted")
+            { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory };
+            System.Diagnostics.Process.Start(psi);
+        }
+        catch { return; }   // could not set up the restart: stay running
+        Quit();
+    }
+
     public void Quit()
     {
         if (_quitting) return;
@@ -584,13 +763,18 @@ public partial class App : Application
     private void Cleanup()
     {
         try { Core.ClipboardHistory.Instance.SaveNow(); } catch { }
+        try { Shell.ShelfWindow.Stop(); } catch { }        // saves shelf.json
+        try { Widgets.WidgetHost.Instance.Stop(); } catch { }
         try { Shell.CursorFinder.Instance.Stop(); } catch { }
         try { Shell.QuickLook.Instance.Stop(); } catch { }
+        try { Shell.AppSwitcher.Instance.Stop(); } catch { }   // Alt+Tab is Windows' own again
+        try { MenuBar.NotificationBanners.Stop(); Core.NotificationService.RestoreBanners(); } catch { }   // Windows' banners come back
         try { Shell.MacContextMenu.Instance.Stop(); } catch { }
         try { TaskbarController.Show(); } catch { }
         try { _hotCorners?.Dispose(); } catch { }
         try { _windowFitter?.Dispose(); } catch { }
         try { _startBlocker?.Dispose(); } catch { } // Windows key opens Start again
+        try { _hookInjector?.Dispose(); } catch { } // takes the in-app buttons out of every app
         try { _captionHider?.Dispose(); } catch { } // gives every app its Windows buttons back
         try { StageManager.EdgeSwitcher.Instance.Stop(); } catch { }
         try
@@ -622,6 +806,13 @@ public partial class App : Application
         Cleanup();
         try { _mutex?.ReleaseMutex(); } catch { }
         base.OnExit(e);
+    }
+
+    /// <summary>Runs one step; if it throws, the failure is logged with the step's name and the caller carries on.</summary>
+    private static void Guard(string step, Action action)
+    {
+        try { action(); }
+        catch (Exception ex) { Log(new InvalidOperationException("Start-up step failed: " + step, ex)); }
     }
 
     private static void Log(Exception ex)

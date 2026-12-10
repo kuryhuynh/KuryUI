@@ -48,6 +48,10 @@ if ($Uninstall) {
 
 Step 'Building KuryUI (Release)'
 Stop-KuryUI
+# Publishing over an older self-contained install (the Setup.exe one) leaves its runtime files (hostfxr.dll, coreclr.dll)
+# beside this framework-dependent build, and KuryUI.exe then fails with ".NET not found". Start from an empty folder.
+# (aliases.doskey is kept: configure.ps1 wrote it for Command Prompt's AutoRun, and -SkipLinuxTools does not write it again.)
+if (Test-Path $installTo) { Get-ChildItem $installTo -Force | Where-Object Name -ne 'aliases.doskey' | Remove-Item -Recurse -Force -ErrorAction Stop }
 & $dotnet publish $project -c Release -o $installTo --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 

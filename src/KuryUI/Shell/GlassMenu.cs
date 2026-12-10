@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Documents;
 using System.Windows.Media;
+using KuryUI.Core;
 using KuryUI.Native;
 
 namespace KuryUI.Shell;
@@ -13,11 +14,12 @@ namespace KuryUI.Shell;
 /// </summary>
 public sealed class GlassMenu : OverlayWindow
 {
-    public sealed record Entry(string Header, string Gesture = null, Action Action = null, bool Enabled = true, bool Checked = false);
+    public sealed record Entry(string Header, string Gesture = null, Action Action = null, bool Enabled = true, bool Checked = false, Func<List<Entry>> Sub = null);
 
     private readonly List<(Border Row, Entry Entry)> _rows = new();
     private int _hot = -1;
     private bool _closing;
+    private GlassMenu _child, _parent;
 
     public event Action MenuClosed;
 
@@ -42,7 +44,14 @@ public sealed class GlassMenu : OverlayWindow
         }
         Content = list;
 
-        Deactivated += (_, _) => CloseMenu();
+        // Opening a submenu moves focus to it; the whole chain closes only when none of its menus is active any more.
+        Deactivated += (_, _) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        {
+            var root = Root();
+            for (var m = root; m != null; m = m._child)
+                if (m.IsActive) return;
+            root.CloseMenu();
+        });
         PreviewKeyDown += OnKey;
     }
 
@@ -53,8 +62,8 @@ public sealed class GlassMenu : OverlayWindow
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var check = new TextBlock { Text = e.Checked ? "✓" : "", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        var header = new TextBlock { Text = e.Header, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-        var gesture = new TextBlock { Text = e.Gesture ?? "", FontSize = 13, Opacity = 0.5, Margin = new Thickness(28, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var header = new TextBlock { Text = Loc.T(e.Header), FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        var gesture = new TextBlock { Text = e.Sub != null ? "›" : e.Gesture ?? "", FontSize = 13, Opacity = 0.5, Margin = new Thickness(28, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(header, 1);
         Grid.SetColumn(gesture, 2);
         grid.Children.Add(check);
@@ -74,7 +83,7 @@ public sealed class GlassMenu : OverlayWindow
         {
             row.MouseEnter += (_, _) => SetHot(index);
             row.MouseLeave += (_, _) => { if (_hot == index) SetHot(-1); };
-            row.MouseLeftButtonUp += (_, _) => Invoke(e);
+            row.MouseLeftButtonUp += (_, _) => { if (e.Sub != null) OpenSub(row, e); else Invoke(e); };
         }
         return row;
     }
@@ -96,9 +105,24 @@ public sealed class GlassMenu : OverlayWindow
         }
     }
 
+    private GlassMenu Root() { var m = this; while (m._parent != null) m = m._parent; return m; }
+
+    /// <summary>Opens an entry's submenu beside this menu, level with its row, and leaves this menu open.</summary>
+    private void OpenSub(Border row, Entry e)
+    {
+        _child?.CloseMenu();
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        double s = Win32.GetScaleForWindow(handle);
+        double top = row.TranslatePoint(new Point(0, 0), this).Y;
+        var sub = new GlassMenu(e.Sub()) { _parent = this };
+        sub.MenuClosed += () => { if (_child == sub) _child = null; };
+        _child = sub;
+        sub.ShowAt((int)Math.Round((Left + ActualWidth - 4) * s), (int)Math.Round((Top + top - 5) * s));
+    }
+
     private void Invoke(Entry e)
     {
-        CloseMenu();
+        Root().CloseMenu();
         if (e.Action != null) Dispatcher.BeginInvoke(e.Action); // after the menu is gone (focus returns to the app)
     }
 
@@ -152,6 +176,7 @@ public sealed class GlassMenu : OverlayWindow
     {
         if (_closing) return;
         _closing = true;
+        _child?.CloseMenu();
         MenuClosed?.Invoke();
         Close();
     }

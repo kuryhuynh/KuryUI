@@ -70,6 +70,8 @@ internal static class WindowSnapshots
         }
     }
 
+    public static void Set(IntPtr hwnd, BitmapSource image) { if (hwnd != IntPtr.Zero && image != null) Put(hwnd, image); }
+
     private static void Put(IntPtr hwnd, BitmapSource image)
     {
         lock (Sync)

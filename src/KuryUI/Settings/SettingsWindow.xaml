@@ -8,10 +8,10 @@
         FontFamily="{DynamicResource Font.UI}" FontSize="13" UseLayoutRounding="True">
     <shell:OverlayWindow.Resources>
         <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontSize" Value="17"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontFamily" Value="{DynamicResource Font.Display}"/>
-            <Setter Property="Margin" Value="0,0,0,14"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
         <Style x:Key="GroupLabel" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
@@ -20,7 +20,7 @@
             <Setter Property="Margin" Value="4,14,0,6"/>
         </Style>
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource Brush.GlassCard}"/>
+            <Setter Property="Background" Value="{DynamicResource Brush.Card}"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.ControlBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -54,41 +54,61 @@
         </Style>
     </shell:OverlayWindow.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="52"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+    <!-- Solid surfaces: text behind a see-through settings window made long pages hard to read. -->
+    <Grid Background="{DynamicResource Brush.Window}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="236"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-        <!-- Top bar: the pages as a segmented control in the middle, window buttons at the right -->
-        <Grid x:Name="TopBar" Background="Transparent">
-            <Border HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="10" Padding="2"
-                    Background="{DynamicResource Brush.GlassCard}" BorderBrush="{DynamicResource Brush.ControlBorder}" BorderThickness="0.8">
-                <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" Padding="0" SelectionChanged="Nav_SelectionChanged">
-                    <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
-                    </ListBox.ItemsPanel>
+        <!-- ================= Sidebar: window buttons, search, and the pages with coloured icons (like System Settings on a Mac) ================= -->
+        <Border x:Name="Sidebar" Background="{DynamicResource Brush.Sidebar}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <Grid x:Name="SidebarTop" DockPanel.Dock="Top" Height="46" Background="Transparent">
+                    <StackPanel x:Name="CaptionButtons" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6,2,0,0"/>
+                </Grid>
+                <Border DockPanel.Dock="Top" Margin="12,0,12,10" CornerRadius="8" Padding="8,0"
+                        Background="{DynamicResource Brush.Field}" BorderBrush="{DynamicResource Brush.ControlBorder}" BorderThickness="0.8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="12" Opacity="0.55"/>
+                        <TextBox x:Name="SearchBox" Grid.Column="1" Margin="6,0,0,0" Padding="0,6" BorderThickness="0" Background="Transparent"
+                                 Foreground="{DynamicResource Brush.Text}" CaretBrush="{DynamicResource Brush.Text}" VerticalContentAlignment="Center"
+                                 TextChanged="SearchBox_TextChanged" PreviewKeyDown="SearchBox_PreviewKeyDown"/>
+                        <TextBlock x:Name="SearchPlaceholder" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                   Opacity="0.5" Text="{DynamicResource Str.SettingsSearch}"/>
+                        <Button x:Name="SearchClear" Grid.Column="2" Style="{StaticResource RoundButton}" Width="18" Height="18" Visibility="Collapsed"
+                                Click="SearchClear_Click" ToolTip="{DynamicResource Str.SettingsSearchClear}">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE711;" FontSize="8"/>
+                        </Button>
+                    </Grid>
+                </Border>
+                <TextBlock x:Name="SearchEmpty" DockPanel.Dock="Top" Margin="18,4,12,0" Opacity="0.55" FontSize="12" TextWrapping="Wrap"
+                           Visibility="Collapsed" Text="{DynamicResource Str.SettingsSearchNone}"/>
+                <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" Padding="8,0,8,10" SelectionChanged="Nav_SelectionChanged"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
-                            <Setter Property="Opacity" Value="0.78"/>
                             <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Bd" CornerRadius="8" Padding="11,5,11,6" Background="Transparent"
-                                                BorderBrush="Transparent" BorderThickness="0.8">
+                                        <Border x:Name="Bd" CornerRadius="7" Padding="6,4" Margin="0,1" Background="Transparent">
                                             <ContentPresenter/>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.ControlHover}"/>
-                                                <Setter Property="Opacity" Value="1"/>
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Hover}"/>
                                             </Trigger>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.ControlBg}"/>
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.ControlBorder}"/>
-                                                <Setter Property="Opacity" Value="1"/>
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Accent}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.AccentText}"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -96,23 +116,33 @@
                             </Setter>
                         </Style>
                     </ListBox.ItemContainerStyle>
-                    <ListBoxItem Tag="General"><TextBlock Text="{DynamicResource Str.NavGeneral}" FontSize="12.5"/></ListBoxItem>
-                    <ListBoxItem Tag="MenuBar"><TextBlock Text="{DynamicResource Str.NavMenuBar}" FontSize="12.5"/></ListBoxItem>
-                    <ListBoxItem Tag="Dock"><TextBlock Text="{DynamicResource Str.NavDock}" FontSize="12.5"/></ListBoxItem>
-                    <ListBoxItem Tag="Desktop"><TextBlock Text="{DynamicResource Str.NavDesktop}" FontSize="12.5"/></ListBoxItem>
-                    <ListBoxItem Tag="Wallpaper"><TextBlock Text="{DynamicResource Str.NavWallpaper}" FontSize="12.5"/></ListBoxItem>
-                    <ListBoxItem Tag="Launcher"><TextBlock Text="{DynamicResource Str.NavLauncher}" FontSize="12.5"/></ListBoxItem>
-                    <ListBoxItem Tag="Shortcuts"><TextBlock Text="{DynamicResource Str.NavShortcuts}" FontSize="12.5"/></ListBoxItem>
-                    <ListBoxItem Tag="Performance"><TextBlock Text="{DynamicResource Str.NavPerformance}" FontSize="12.5"/></ListBoxItem>
-                    <ListBoxItem Tag="Support"><TextBlock Text="{DynamicResource Str.NavSupport}" FontSize="12.5"/></ListBoxItem>
-                    <ListBoxItem Tag="About"><TextBlock Text="{DynamicResource Str.NavAbout}" FontSize="12.5"/></ListBoxItem>
                 </ListBox>
-            </Border>
-            <StackPanel x:Name="CaptionButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"/>
-        </Grid>
+            </DockPanel>
+        </Border>
 
-        <ScrollViewer x:Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="34,8,30,22">
-            <Grid HorizontalAlignment="Stretch">
+        <!-- ================= Content: a header for the page (icon, title, what it is for), then the page ================= -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid x:Name="TopBar" Background="Transparent" Margin="34,22,30,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border x:Name="HeaderIcon" Width="44" Height="44" CornerRadius="11" VerticalAlignment="Center">
+                    <TextBlock x:Name="HeaderGlyph" Style="{StaticResource Icon}" FontSize="22" Foreground="White"/>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="HeaderTitle" FontSize="22" FontWeight="SemiBold" FontFamily="{DynamicResource Font.Display}"/>
+                    <TextBlock x:Name="HeaderDesc" Style="{StaticResource Hint}" FontSize="12.5" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Grid>
+
+        <ScrollViewer x:Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="34,4,30,22">
+            <!-- Every page uses the full width of the window (text size never changes); only the sidebar grows a little. -->
+            <Grid x:Name="SettingsPages" HorizontalAlignment="Stretch">
                 <!-- ================= General ================= -->
                 <StackPanel x:Name="PageGeneral">
                     <TextBlock Text="{DynamicResource Str.GeneralTitle}" Style="{StaticResource SectionTitle}"/>
@@ -129,11 +159,38 @@
                             <CheckBox x:Name="QuickLookBox" Content="{DynamicResource Str.QuickLook}"/>
                             <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Str.QuickLookHint}"/>
                             <Separator/>
-                            <CheckBox x:Name="ShakeToFindCursor" Content="{DynamicResource Str.ShakeToFindCursor}"/>
-                            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Str.ShakeToFindCursorHint}"/>
+                            <CheckBox x:Name="AppSwitcherBox" Content="Alt+Tab shows the Mac app switcher"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="Hold Alt and press Tab to pick an app, like Cmd+Tab on a Mac. Tab or the arrow keys move the selection, Shift+Tab goes back, Q quits the app, H hides it, Esc cancels. Turn this off to get the Windows window switcher back."/>
                             <Separator/>
-                            <CheckBox x:Name="HideTaskbar" Content="{DynamicResource Str.HideTaskbar}"/>
-                            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Str.HideTaskbarHint}"/>
+                            <CheckBox x:Name="FinderBox" Content="Win+E opens Finder instead of File Explorer"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="Finder is KuryUI's own file browser, styled after the Mac one: a sidebar with your folders and drives, icon and list views, a path bar, search, and Quick Look on Space. Win+E opens it and hides it again when it is in front. Turn this off to get the Windows File Explorer back on Win+E."/>
+                            <Separator/>
+                            <CheckBox x:Name="WindowButtonsBox" Content="Mac window buttons: red, yellow and green on every window"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="Replaces the Windows minimize, maximize and close buttons at the top right of each window with the Mac ones. Turn this off to get the Windows buttons back."/>
+                            <CheckBox x:Name="WindowButtonsInAppBox" Content="Put them inside each app (recommended)" Margin="22,6,0,0"/>
+                            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,0" Text="Loads a small helper into ordinary apps so every window gets the buttons, not only the one in front. Games are never touched. If an app misbehaves, turn this off for a simpler overlay on the front window only."/>
+                            <CheckBox x:Name="WindowAnimationsBox" Content="Animate closing and minimizing" Margin="22,6,0,0"/>
+                            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,0" Text="Closing fades the window out; minimizing pulls it into its Dock icon like the genie effect on a Mac. Turn this off if it ever feels slow."/>
+                            <Separator/>
+                            <CheckBox x:Name="ShakeToFindCursor" Content="Shake the mouse to find the pointer"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="Wiggle the mouse back and forth quickly and the pointer grows so it is easy to spot."/>
+                            <Separator/>
+                            <CheckBox x:Name="HideTaskbar" Content="Hide the Windows taskbar while KuryUI is running"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="The taskbar comes back automatically when you quit KuryUI. The Start menu still opens with the Windows key. Apps that hide to the tray when you close them have no tray icon to click while the taskbar is hidden: open them from the Dock or from Background apps in the menu bar, and Quit from the Dock's right-click menu."/>
+                            <Separator/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Efficiency mode" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="EfficiencyModeBox" Grid.Column="1" MinWidth="190" VerticalAlignment="Center" Style="{StaticResource MacCombo}">
+                                    <ComboBoxItem Tag="Auto" Content="With Energy Saver"/>
+                                    <ComboBoxItem Tag="On" Content="Always"/>
+                                    <ComboBoxItem Tag="Off" Content="Off"/>
+                                </ComboBox>
+                            </Grid>
+                            <TextBlock Style="{StaticResource Hint}" Text="Uses less power: KuryUI checks the battery, network and windows less often, refreshes widgets less often, skips window animations and asks Windows to run it on its most efficient cores. With Energy Saver turns it on whenever Windows' Energy Saver is on."/>
                         </StackPanel>
                     </Border>
 
@@ -162,18 +219,31 @@
                             <CheckBox x:Name="UseBlur" Content="{DynamicResource Str.UseBlur}"/>
                             <Separator/>
                             <Grid Style="{StaticResource Row}">
-                                <TextBlock Text="{DynamicResource Str.TerminalOpacity}" VerticalAlignment="Center"/>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <TextBlock Text="{DynamicResource Str.Transparent}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Terminal opacity" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal">
+                                    <TextBlock Text="Transparent" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <Slider x:Name="TerminalOpacity" Style="{StaticResource PlainSlider}" Minimum="30" Maximum="100" TickFrequency="1"/>
                                     <TextBlock Text="{DynamicResource Str.Solid}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                 </StackPanel>
                             </Grid>
                             <Grid Style="{StaticResource Row}">
-                                <TextBlock Text="{DynamicResource Str.TerminalShell}" VerticalAlignment="Center"/>
-                                <ComboBox x:Name="TerminalShellBox" MinWidth="220" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource MacCombo}"/>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Terminal shell" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="TerminalShellBox" Grid.Column="1" MinWidth="220" VerticalAlignment="Center" Style="{StaticResource MacCombo}"/>
                             </Grid>
-                            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Str.TerminalShellHint}"/>
+                            <Separator/>
+                            <CheckBox x:Name="TerminalDropdown" Content="Drop-down Terminal: Win+T slides it in from the top of the screen and back up (like Yakuake)"/>
+                            <CheckBox x:Name="TerminalDropdownAutoHide" Content="Slide it away when I click somewhere else"/>
+                            <Separator/>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="The shell KuryUI Terminal starts with. If you type the name of another shell in the terminal (bash, zsh, fish, pwsh…), it is remembered here for next time."/>
                             <StackPanel x:Name="TransparencyWarning" Visibility="Collapsed" Margin="0,0,0,10">
                                 <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Str.TransparencyWarning}"/>
                                 <Button Content="{DynamicResource Str.TurnOnTransparency}" Style="{StaticResource AccentButton}" HorizontalAlignment="Left"
@@ -191,8 +261,10 @@
                             <CheckBox x:Name="LeftEdgeSwitcherEnabled" Content="{DynamicResource Str.LeftEdgeSwitcher}"/>
                             <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Str.LeftEdgeSwitcherHint}"/>
                             <Separator/>
-                            <CheckBox x:Name="StageManagerEnabled" Content="{DynamicResource Str.StageManagerLabel}"/>
-                            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Str.StageManagerHint}"/>
+                            <CheckBox x:Name="StageManagerEnabled" Content="Stage Manager"/>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="Keeps the app you're using in the center. Other recent apps are tucked into a strip of live thumbnails on the left; click one to switch. Primary display only."/>
+                            <CheckBox x:Name="StageStripOnlyAtEdge" Content="Show the strip only when the pointer is at the left edge" Margin="22,4,0,0"/>
                         </StackPanel>
                     </Border>
 
@@ -201,9 +273,15 @@
                         <StackPanel>
                             <CheckBox x:Name="DockShowAllApps" Content="{DynamicResource Str.DockShowAllApps}"/>
                             <Separator/>
+                            <CheckBox x:Name="AllAppsFoldersFirst" Content="Show folders first in All Apps (right-click an app to move it)"/>
+                            <Separator/>
                             <Grid Style="{StaticResource Row}">
-                                <TextBlock Text="{DynamicResource Str.KeyboardShortcut}" VerticalAlignment="Center"/>
-                                <ComboBox x:Name="AllAppsHotkeyBox" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource MacCombo}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Keyboard shortcut" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AllAppsHotkeyBox" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MacCombo}">
                                     <ComboBoxItem Content="Alt+F1"/>
                                     <ComboBoxItem Content="Ctrl+Alt+A"/>
                                     <ComboBoxItem Content="Alt+Shift+A"/>
@@ -216,8 +294,10 @@
                     <TextBlock Text="{DynamicResource Str.GroupHotCorners}" Style="{StaticResource GroupLabel}"/>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,8" Text="{DynamicResource Str.HotCornersHint}"/>
-                            <Grid Margin="0,0,0,10">
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,8"
+                                       Text="Push the pointer into a corner of the screen to trigger an action. Mission Control shows all open windows."/>
+                            <!-- The selectors correspond to the screen's physical corners. -->
+                            <Grid Margin="0,0,0,10" FlowDirection="LeftToRight">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
@@ -237,7 +317,48 @@
                         </StackPanel>
                     </Border>
 
-                    <TextBlock Text="{DynamicResource Str.GroupFileExplorer}" Style="{StaticResource GroupLabel}"/>
+                    <TextBlock Text="SHELF" Style="{StaticResource GroupLabel}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="ShelfEnabledBox" Content="Shelf: a place to hold files while you gather them"/>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="Drop files on the Shelf, switch apps, then drag them all out together. It keeps links only: nothing is copied or moved. Open it from a hot corner or a keyboard shortcut (Shortcuts page: Show or hide the Shelf)."/>
+                            <CheckBox x:Name="ShelfEdgeTabBox" Content="Show a tab at the right edge of the screen; drag files onto it to open the Shelf" Margin="22,4,0,9"
+                                      IsEnabled="{Binding IsChecked, ElementName=ShelfEnabledBox}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="WIDGETS" Style="{StaticResource GroupLabel}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="WidgetsEnabledBox" Content="Show widgets on the desktop"/>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="Widgets sit behind your windows and never take the keyboard focus. Drag one to move it; right-click it to change its size or remove it."/>
+                            <StackPanel x:Name="WidgetsList" IsEnabled="{Binding IsChecked, ElementName=WidgetsEnabledBox}"/>
+                            <Separator/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Weather widget city" VerticalAlignment="Center"/>
+                                <TextBox x:Name="WeatherCityBox" Grid.Column="1" Width="200" Padding="6,3" VerticalAlignment="Center"
+                                         Background="{DynamicResource Brush.GlassCard}" Foreground="{DynamicResource Brush.Text}" BorderBrush="{DynamicResource Brush.Separator}"/>
+                            </Grid>
+                            <TextBlock Style="{StaticResource Hint}" Text="For example London or Austin. Only the city name is sent, to Open-Meteo, and only while a Weather widget is on the desktop."/>
+                            <Separator/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Put every widget back at the top right of the main display" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                                <Button x:Name="WidgetsResetButton" Grid.Column="1" Content="Reset positions" Style="{StaticResource FlatButton}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="FILE EXPLORER" Style="{StaticResource GroupLabel}"/>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8" TextWrapping="Wrap" Text="{DynamicResource Str.FileExplorerHint}"/>
@@ -262,8 +383,34 @@
                             <Separator/>
                             <CheckBox x:Name="MenuBarAllDisplays" Content="{DynamicResource Str.MenuBarAllDisplays}"/>
                             <Separator/>
-                            <CheckBox x:Name="MenuBarAutoHide" Content="{DynamicResource Str.MenuBarAutoHide}"/>
-                            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Str.MenuBarAutoHideHint}"/>
+                            <CheckBox x:Name="MenuBarAutoHide" Content="Automatically hide and show the menu bar"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="Move the pointer to the very top of the screen to bring it back."/>
+                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=MenuBarAutoHide}">
+                                <Grid Style="{StaticResource Row}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Reveal delay" VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal">
+                                        <Slider x:Name="MenuBarRevealDelay" Style="{StaticResource PlainSlider}" Minimum="0" Maximum="2000" TickFrequency="20"/>
+                                        <TextBlock Text="{Binding Value, ElementName=MenuBarRevealDelay, StringFormat={}{0:0} ms}" Width="62" TextAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Style="{StaticResource Hint}" Text="How long the pointer must stay at the top edge. Raise this if the bar appears by accident."/>
+                                <Grid Style="{StaticResource Row}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Ignore top corners" VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal">
+                                        <Slider x:Name="MenuBarCornerIgnore" Style="{StaticResource PlainSlider}" Minimum="0" Maximum="400" TickFrequency="10"/>
+                                        <TextBlock Text="{Binding Value, ElementName=MenuBarCornerIgnore, StringFormat={}{0:0} px}" Width="62" TextAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Style="{StaticResource Hint}" Text="Width at the left and right ends of the top edge that does not bring the bar back. 0 turns this off."/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 
@@ -287,7 +434,9 @@
                             <Separator/>
                             <CheckBox x:Name="ClockShowSeconds" Content="{DynamicResource Str.ClockShowSeconds}"/>
                             <Separator/>
-                            <CheckBox x:Name="Clock24Hour" Content="{DynamicResource Str.Clock24Hour}"/>
+                            <CheckBox x:Name="Clock24Hour" Content="Use a 24 hour clock"/>
+                            <Separator/>
+                            <CheckBox x:Name="ClockCentered" Content="Show the clock in the middle of the menu bar"/>
                         </StackPanel>
                     </Border>
                     <TextBlock Text="{DynamicResource Str.GroupStatusItems}" Style="{StaticResource GroupLabel}"/>
@@ -295,7 +444,30 @@
                         <StackPanel>
                             <CheckBox x:Name="ShowBatteryPercent" Content="{DynamicResource Str.ShowBatteryPercent}"/>
                             <Separator/>
-                            <CheckBox x:Name="ClipboardHistoryBox" Content="{DynamicResource Str.ClipboardHistory}"/>
+                            <CheckBox x:Name="ExternalStatusItemsBox" Content="Show status items from other programs"/>
+                            <WrapPanel IsEnabled="{Binding IsChecked, ElementName=ExternalStatusItemsBox}" Margin="0,2,0,8">
+                                <Button x:Name="ExternalOpenFolderButton" Content="Open folder" Style="{StaticResource FlatButton}" Margin="0,0,8,0"/>
+                                <Button x:Name="ExternalExampleButton" Content="Create example script" Style="{StaticResource FlatButton}"/>
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource Hint}" Text="Programs can describe a short text for the bar in a .json file in %LOCALAPPDATA%\KuryUI\widgets. Clicking one opens its link (for example myapp://toggle)."/>
+                            <Separator/>
+                            <CheckBox x:Name="ClipboardHistoryBox" Content="Clipboard history (kept until you clear it)"/>
+                            <CheckBox x:Name="ClipboardImagesBox" Content="Keep copied images" Margin="22,4,0,0"
+                                      IsEnabled="{Binding IsChecked, ElementName=ClipboardHistoryBox}"/>
+                            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,8"
+                                       Text="Encrypted, stays on this PC. Off by default: screenshots can be private. Turning this off stops saving new images; images already saved stay until you delete them or clear the history."/>
+                            <Separator/>
+                            <CheckBox x:Name="MenuBarShowNotifications" Content="Notifications (a bell with the list and Do Not Disturb)"/>
+                            <CheckBox x:Name="CustomNotifications" Content="Show notifications in KuryUI instead of Windows' pop-ups" Margin="22,4,0,0"/>
+                            <CheckBox x:Name="NotificationSonoma" Content="Modern banner style (like current macOS: rounder, translucent, no time)" Margin="22,4,0,0"/>
+                            <Separator/>
+                            <CheckBox x:Name="MenuBarShowInputSource" Content="Input method (中 / 英 / EN: the language and mode of the keyboard in use)"/>
+                            <Separator/>
+                            <CheckBox x:Name="MenuBarShowDisks" Content="Disks (how full each drive is)"/>
+                            <Separator/>
+                            <CheckBox x:Name="MenuBarShowBrightness" Content="Brightness (when the screen supports it)"/>
+                            <Separator/>
+                            <CheckBox x:Name="MenuBarShowPrivacy" Content="Microphone and camera (shown while in use, with a mute switch)"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -308,19 +480,45 @@
                             <CheckBox x:Name="DockEnabled" Content="{DynamicResource Str.DockEnabled}"/>
                             <Separator/>
                             <Grid Style="{StaticResource Row}">
-                                <TextBlock Text="{DynamicResource Str.SizeLabel}" VerticalAlignment="Center"/>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <TextBlock Text="{DynamicResource Str.SmallLabel}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Size" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal">
+                                    <TextBlock Text="Small" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <Slider x:Name="DockIconSize" Style="{StaticResource PlainSlider}" Minimum="32" Maximum="96" TickFrequency="2"/>
                                     <TextBlock Text="{DynamicResource Str.LargeLabel}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                 </StackPanel>
                             </Grid>
                             <Separator/>
-                            <CheckBox x:Name="DockMagnification" Content="{DynamicResource Str.DockMagnification}"/>
                             <Grid Style="{StaticResource Row}">
-                                <TextBlock Text="{DynamicResource Str.MagnifiedSize}" VerticalAlignment="Center" Opacity="0.85"/>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <TextBlock Text="{DynamicResource Str.MinLabel}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Corner radius"/>
+                                    <TextBlock Text="Setting a radius draws the Dock without the blur behind it, because Windows can only round the blur one way. Default keeps the blur." Style="{StaticResource Hint}" TextWrapping="Wrap" MaxWidth="300"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Square" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <Slider x:Name="DockCornerRadius" Style="{StaticResource PlainSlider}" Minimum="0" Maximum="50" TickFrequency="1"/>
+                                    <TextBlock Text="Round" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="8,0,12,0"/>
+                                    <Button Style="{StaticResource FlatButton}" x:Name="DockCapsule" Content="Capsule" Margin="0,0,6,0" Click="DockCapsule_Click"/>
+                                    <Button Style="{StaticResource FlatButton}" x:Name="DockCornerDefault" Content="Default" Click="DockCornerDefault_Click"/>
+                                </StackPanel>
+                            </Grid>
+                            <Separator/>
+                            <CheckBox x:Name="DockMagnification" Content="Magnification"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Magnified size" VerticalAlignment="Center" Opacity="0.85"/>
+                                <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal">
+                                    <TextBlock Text="Min" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <Slider x:Name="DockMagnifiedSize" Style="{StaticResource PlainSlider}" Minimum="40" Maximum="140" TickFrequency="2"/>
                                     <TextBlock Text="{DynamicResource Str.MaxLabel}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                 </StackPanel>
@@ -328,7 +526,9 @@
                             <Separator/>
                             <CheckBox x:Name="DockAutoHide" Content="{DynamicResource Str.DockAutoHide}"/>
                             <Separator/>
-                            <CheckBox x:Name="DockShowRunningApps" Content="{DynamicResource Str.DockShowRunningApps}"/>
+                            <CheckBox x:Name="DockShowRunningApps" Content="Show running apps that aren't in the Dock"/>
+                            <Separator/>
+                            <CheckBox x:Name="DockShowMissionControl" Content="Show a Mission Control button in the Dock (opens Task View, Win+Tab)"/>
                         </StackPanel>
                     </Border>
 
@@ -401,8 +601,12 @@
                             <CheckBox x:Name="LauncherEnabled" Content="{DynamicResource Str.LauncherEnabled}"/>
                             <Separator/>
                             <Grid Style="{StaticResource Row}">
-                                <TextBlock Text="{DynamicResource Str.KeyboardShortcut}" VerticalAlignment="Center"/>
-                                <ComboBox x:Name="HotkeyBox" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource MacCombo}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Keyboard shortcut" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="HotkeyBox" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MacCombo}">
                                     <ComboBoxItem Content="Alt+Space"/>
                                     <ComboBoxItem Content="Ctrl+Space"/>
                                     <ComboBoxItem Content="Ctrl+Alt+Space"/>
@@ -584,5 +788,6 @@
                 </StackPanel>
             </Grid>
         </ScrollViewer>
+        </Grid>
     </Grid>
 </shell:OverlayWindow>

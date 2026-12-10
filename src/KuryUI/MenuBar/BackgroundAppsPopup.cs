@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -18,6 +18,10 @@ public sealed class BackgroundAppsPopup : BarPopup
 
     private readonly StackPanel _root = new();
     private readonly WrapPanel _grid = new() { Margin = new Thickness(10, 2, 10, 6) };
+    private readonly WrapPanel _trayGrid = new() { Margin = new Thickness(10, 2, 10, 6) };
+    private readonly TextBlock _trayLabel = new() { Text = "Apps", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(16, 6, 16, 2), Visibility = Visibility.Collapsed };
+    private readonly TextBlock _otherLabel = new() { Text = "Background services", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(16, 6, 16, 2), Visibility = Visibility.Collapsed };
+    private readonly StackPanel _sections = new();
     private readonly ScrollViewer _scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 380 };
     private string _signature;
 
@@ -30,7 +34,13 @@ public sealed class BackgroundAppsPopup : BarPopup
         var hint = new TextBlock { Text = L.Pick("Click to open. Right-click or ✕ to quit.", "Nhấp để mở. Nhấp phải hoặc ✕ để thoát."), FontSize = 11.5, Margin = new Thickness(16, 0, 16, 6) };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
 
-        _scroll.Content = _grid;
+        _trayLabel.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
+        _otherLabel.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
+        _sections.Children.Add(_trayLabel);
+        _sections.Children.Add(_trayGrid);
+        _sections.Children.Add(_otherLabel);
+        _sections.Children.Add(_grid);
+        _scroll.Content = _sections;
         _root.Children.Add(title);
         _root.Children.Add(hint);
         _root.Children.Add(_scroll);
@@ -50,20 +60,55 @@ public sealed class BackgroundAppsPopup : BarPopup
 
     private void Render()
     {
-        var apps = BackgroundAppService.Instance.Apps;
-        string sig = string.Join("|", apps.Select(a => a.Target ?? a.ExePath));
+        var apps = Ordered(BackgroundAppService.Instance.Apps);
+        // Apps you know (they have a Start menu entry: Discord, Telegram, Steam…) above; helpers and services (compilers, overlay
+        // renderers, the Windows Security icon…) below.
+        var tray = apps.Where(a => a.IsApp).ToList();
+        var others = apps.Where(a => !a.IsApp).ToList();
+        string sig = string.Join("|", tray.Select(a => a.Target ?? a.ExePath)) + "#" + string.Join("|", others.Select(a => a.Target ?? a.ExePath));
         if (sig == _signature) return;          // nothing changed: leave the tiles alone (no flicker)
         _signature = sig;
 
         _grid.Children.Clear();
+        _trayGrid.Children.Clear();
+        // Headings only when there are two groups to tell apart (a single group needs none).
+        bool both = tray.Count > 0 && others.Count > 0;
+        _trayLabel.Visibility = both ? Visibility.Visible : Visibility.Collapsed;
+        _trayGrid.Visibility = tray.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _otherLabel.Visibility = both ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var app in tray) _trayGrid.Children.Add(MakeTile(app));
         if (apps.Count == 0)
         {
             var none = new TextBlock { Text = L.Pick("No apps are running in the background.", "Không có ứng dụng nào đang chạy nền."), FontSize = 13, Margin = new Thickness(8, 12, 8, 16), Opacity = 0.6 };
             none.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
             _grid.Children.Add(none);
         }
-        foreach (var app in apps) _grid.Children.Add(MakeTile(app));
+        foreach (var app in others) _grid.Children.Add(MakeTile(app));
         Resize();
+    }
+
+    private static string OrderKey(BackgroundApp a) => a.Target ?? a.ExePath ?? a.Name;
+
+    /// <summary>The apps in the order you arranged them (new ones at the end).</summary>
+    private static List<BackgroundApp> Ordered(IEnumerable<BackgroundApp> apps)
+    {
+        var order = SettingsStore.Current.BackgroundAppsOrder ?? new List<string>();
+        return apps.OrderBy(a => { int i = order.IndexOf(OrderKey(a)); return i < 0 ? int.MaxValue : i; }).ToList();
+    }
+
+    private void Move(BackgroundApp app, int delta)
+    {
+        var list = Ordered(BackgroundAppService.Instance.Apps);
+        int i = list.FindIndex(a => OrderKey(a) == OrderKey(app));
+        int j = Math.Clamp(i + delta, 0, list.Count - 1);
+        if (i < 0 || j == i) return;
+        var x = list[i];
+        list.RemoveAt(i);
+        list.Insert(j, x);
+        SettingsStore.Current.BackgroundAppsOrder = list.Select(OrderKey).ToList();
+        SettingsStore.Save(raiseEvent: false);
+        _signature = null;
+        Render();
     }
 
     /// <summary>The popup does not size itself to its content after it is shown, so do it when the grid changes.</summary>
@@ -128,7 +173,21 @@ public sealed class BackgroundAppsPopup : BarPopup
         var quit = new MenuItem { Header = L.Pick("Quit", "Thoát") };
         quit.Click += async (_, _) => await QuitAsync(app);
         menu.Items.Add(open);
+        string adminExe = Launch.AdminExe(app.ExePath);
+        if (adminExe != null)
+        {
+            var admin = new MenuItem { Header = "Run as Administrator" };
+            admin.Click += (_, _) => { Launch.RunAsAdmin(adminExe); CloseMenu(); };
+            menu.Items.Add(admin);
+        }
         menu.Items.Add(quit);
+        var earlier = new MenuItem { Header = "Move Earlier" };
+        earlier.Click += (_, _) => Move(app, -1);
+        var later = new MenuItem { Header = "Move Later" };
+        later.Click += (_, _) => Move(app, 1);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(earlier);
+        menu.Items.Add(later);
         if (app.ExePath != null)
         {
             var reveal = new MenuItem { Header = L.Pick("Show in File Explorer", "Hiện trong File Explorer") };

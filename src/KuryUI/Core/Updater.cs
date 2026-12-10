@@ -47,6 +47,7 @@ internal static class Updater
     {
         get
         {
+            if (PackageIdentity.IsPackaged) return false;   // the Microsoft Store updates a packaged copy
             try
             {
                 string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KuryUI", "app");

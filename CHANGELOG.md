@@ -4,6 +4,18 @@ All notable changes to KuryUI are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- **Merged upstream PearUI v1.5.6 – v1.6.8** (see the [PearUI changelog](https://github.com/guruswarupa/PearUI/blob/main/CHANGELOG.md) for details):
+  - **Desktop widgets**: clock, date, calendar, battery, system stats, network/speed test and weather (Open-Meteo).
+  - **Finder**: KuryUI's own file browser; Win+E can open it instead of File Explorer.
+  - **Activity Monitor**: process viewer; Ctrl+Shift+Esc can open it instead of Task Manager.
+  - **Mac app switcher** on Alt+Tab, **Shelf** for gathering files, and a full-screen **power menu** with a countdown.
+  - **Window buttons inside every app** (native `PearHook64.dll` helper) with close/minimize animations.
+  - **Notifications** in KuryUI's own banners, a calendar popup with iCal links, menu bar items for input method, disks, brightness, microphone/camera in use, hidden items, a centred clock and status items from other programs.
+  - **Control Center** redesign with quick tiles (Screenshot, Record, Airplane mode, Hotspot, Location, Night Light).
+  - **Efficiency mode**, game detection (KuryUI windows step aside over games), Run as Administrator / Force Quit in the Dock, a Mission Control Dock button, Dock corner radius and capsule buttons.
+- Upstream's text tables (`Core/Loc*.cs`) now follow KuryUI's English / Vietnamese setting, so the new windows are translated too.
+
 ## [1.6.1] - 2026-11-29
 
 ### Added

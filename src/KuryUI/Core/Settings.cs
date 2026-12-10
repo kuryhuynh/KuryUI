@@ -32,15 +32,23 @@ public class AppSettings
 
     // General
     public bool StartWithWindows { get; set; }
-    public bool HideTaskbar { get; set; }
+    /// <summary>Hide the Windows taskbar so the Dock is the only one. On by default; the taskbar returns when KuryUI quits.</summary>
+    public bool HideTaskbar { get; set; } = true;
     /// <summary>The Windows key opens All Apps instead of the Start menu.</summary>
     public bool ReplaceStartMenu { get; set; }
     public string Theme { get; set; } = "System";   // System | Light | Dark | Liquid Glass
-    public string Language { get; set; } = "en";    // en | vi
+    public string Language { get; set; } = "en";    // en | vi (also drives Core.Loc, the upstream text tables)
+
+    /// <summary>The quick tiles in the Control Center, in order (ids from ControlCenter.QuickTiles); null until the user edits them.</summary>
+    public List<string> ControlCenterTiles { get; set; }
     public string Accent { get; set; } = "System";  // System | Blue | Purple | Pink | Red | Orange | Yellow | Green | Graphite
     public bool UseBlur { get; set; } = true;
     /// <summary>How solid the KuryUI Terminal window is (30 = very see-through, 100 = solid).</summary>
     public int TerminalOpacity { get; set; } = 60;
+    /// <summary>Drop-down terminal (like Yakuake): Win+T slides it down from the top of the screen and back up.</summary>
+    public bool TerminalDropdown { get; set; }
+    /// <summary>Slide the drop-down terminal away when you click somewhere else.</summary>
+    public bool TerminalDropdownAutoHide { get; set; }
     /// <summary>The shell KuryUI Terminal starts with ("bash", "zsh", "cmd"…). Empty = Bash if installed, otherwise Command Prompt.</summary>
     public string TerminalShell { get; set; } = "";
     /// <summary>Key changes for KuryUI Terminal's own shortcuts (action id → keys). Missing ones use the defaults.</summary>
@@ -62,11 +70,34 @@ public class AppSettings
     public string MenuBarLogo { get; set; } = "Pear";
     /// <summary>Custom image file path when MenuBarLogo is "Custom".</summary>
     public string MenuBarLogoPath { get; set; } = "";
+    /// <summary>With auto-hide on: how long (ms) the pointer must stay at the top edge before the bar appears. Higher = less sensitive.</summary>
+    public int MenuBarRevealDelayMs { get; set; } = 120;
+    /// <summary>With auto-hide on: width at each top corner where the pointer does not bring the bar back. 0 = the whole edge works.</summary>
+    public int MenuBarCornerIgnoreWidth { get; set; }
+    /// <summary>Show status items that other programs describe in %LOCALAPPDATA%\KuryUI\widgets\*.json. Off until the user opts in.</summary>
+    public bool ExternalStatusItems { get; set; }
     public bool ClockShowSeconds { get; set; }
     public bool ClockShowDate { get; set; } = true;
     public bool Clock24Hour { get; set; }
+    /// <summary>The clock sits in the middle of the menu bar instead of at its right end (it goes back there while it doesn't fit).</summary>
+    public bool ClockCentered { get; set; }
     public bool ShowBatteryPercent { get; set; } = true;
     public bool ClipboardHistory { get; set; } = true;
+    /// <summary>Clipboard history also keeps copied images (encrypted, on this PC only). Off by default: screenshots can be private.</summary>
+    public bool ClipboardImages { get; set; }
+    /// <summary>More menu bar items (each can be switched off).</summary>
+    public bool MenuBarShowBrightness { get; set; } = true;
+    public bool MenuBarShowDisks { get; set; } = true;
+    /// <summary>A chip with the current input method (中 / 英 / EN…) in the status items; click it to switch an IME between its native mode and letters.</summary>
+    public bool MenuBarShowInputSource { get; set; }
+    public List<string> MenuBarOrder { get; set; } = new();
+    public List<string> MenuBarHidden { get; set; } = new();
+    public bool MenuBarShowNotifications { get; set; } = true;
+    /// <summary>Windows notifications show in KuryUI's own banners and list instead of Windows' pop-ups.</summary>
+    public bool CustomNotifications { get; set; } = true;
+    /// <summary>"Sonoma" (default): the banner looks like current macOS (rounder, translucent, no time, two lines of text). "BigSur": the older look.</summary>
+    public string NotificationStyle { get; set; } = "Sonoma";
+    public bool MenuBarShowPrivacy { get; set; } = true;
 
     // macOS-style icons from macOSicons.com / WhiteSur / Big Sur
     /// <summary>"Original", "BigSur" (rounded-square tiles) or "WhiteSur" (the WhiteSur icon theme) for every app.</summary>
@@ -84,9 +115,13 @@ public class AppSettings
     public int MacIconsSearches { get; set; }
 
     /// <summary>Shake the mouse and the pointer grows so it is easy to find.</summary>
-    public bool ShakeToFindCursor { get; set; } = true;
+    public bool ShakeToFindCursor { get; set; }   // off unless the user turns it on
     /// <summary>Press Space on a selected file in File Explorer or on the desktop to preview it.</summary>
     public bool QuickLook { get; set; } = true;
+    /// <summary>Alt+Tab shows the macOS app switcher (one icon per app) instead of the Windows window switcher.</summary>
+    public bool MacAppSwitcher { get; set; } = true;
+    /// <summary>Win+E opens KuryUI's Finder (and hides it again when it is in front) instead of the Windows File Explorer.</summary>
+    public bool FinderOnWinE { get; set; } = true;
     /// <summary>A Finder-style right-click menu in File Explorer and on the desktop.</summary>
     public bool MacContextMenu { get; set; } = true;
     /// <summary>Set once the Win+Shift+V clipboard shortcut has been offered to an existing install.</summary>
@@ -101,11 +136,20 @@ public class AppSettings
     // Dock
     public bool DockEnabled { get; set; } = true;
     public double DockIconSize { get; set; } = 48;
+    /// <summary>
+    /// Corner radius of the Dock plate in DIPs. -1 = automatic (the look KuryUI always had). 0 to 50 sets it; a very large value
+    /// (the "Capsule" button stores 999) is cut down to half the plate's height, so the ends stay round at any icon size.
+    /// Windows rounds the blur behind the Dock by a fixed amount and cannot clip it to another shape, so any radius set here draws the
+    /// Dock without the blur (a clean tinted plate, the same at every value). Only the automatic setting keeps the blur.
+    /// </summary>
+    public double DockCornerRadius { get; set; } = -1;
     public bool DockMagnification { get; set; } = true;
     public double DockMagnifiedSize { get; set; } = 80;
     public bool DockAutoHide { get; set; } = true;
     public bool DockShowRunningApps { get; set; } = true;
     public bool DockTaskbarPinsApplied { get; set; }
+    /// <summary>A Mission Control button in the Dock that opens Windows Task View (Win+Tab). Off until the user adds it.</summary>
+    public bool DockShowMissionControl { get; set; }
     public List<PinnedApp> PinnedApps { get; set; }
 
     // Launcher
@@ -115,21 +159,61 @@ public class AppSettings
 
     // All Apps (Launchpad-style grid)
     public bool DockShowAllApps { get; set; } = true;
+    /// <summary>In All Apps, folders come before loose apps (until you arrange them yourself).</summary>
+    public bool AllAppsFoldersFirst { get; set; } = true;
+    /// <summary>The order you gave apps and folders in All Apps (app ids and "folder:" ids). Empty = alphabetical.</summary>
+    public List<string> AllAppsOrder { get; set; } = new();
+    /// <summary>The order you gave the apps in the background-apps flyout.</summary>
+    public List<string> BackgroundAppsOrder { get; set; } = new();
     public string AllAppsHotkey { get; set; } = "Alt+F1";
 
     // Desktop: Stage Manager, Left-edge quick switcher & Hot Corners
     public bool StageManager { get; set; }
     /// <summary>Hover the left screen edge to quickly switch between open windows without hiding others.</summary>
     public bool LeftEdgeSwitcher { get; set; } = true;
+    /// <summary>
+    /// The Stage Manager strip slides in only when the pointer is pushed against the left edge of the screen. When off, it also stays
+    /// visible whenever the window in front does not reach the strip (on the empty desktop, or while a menu such as the pear menu is open).
+    /// </summary>
+    public bool StageStripOnlyAtEdge { get; set; } = true;
     public string HotCornerTopLeft { get; set; } = "None";
     public string HotCornerTopRight { get; set; } = "None";
     public string HotCornerBottomLeft { get; set; } = "Mission Control";
     public string HotCornerBottomRight { get; set; } = "Desktop";
 
+    // Desktop: Shelf (a place to hold files while you gather them)
+    public bool ShelfEnabled { get; set; }
+    /// <summary>A thin tab at the right edge of the screen that opens the Shelf when you drag files onto it.</summary>
+    public bool ShelfEdgeTab { get; set; } = true;
+
+    // Desktop: widgets
+    public bool WidgetsEnabled { get; set; }
+    /// <summary>The place the Weather widget shows (a city name). Empty = the widget asks for one. Only the name is sent, to Open-Meteo.</summary>
+    public string WeatherCity { get; set; } = "";
+    /// <summary>The widgets on the desktop and where they sit (fractions of the work area, so they survive DPI and resolution changes).</summary>
+    public List<KuryUI.Widgets.WidgetPlacement> Widgets { get; set; } = new();
+
+    /// <summary>Which settings migrations have run on this file (see SettingsStore.Migrate). 0 = a file from before versioning.</summary>
+    public int SettingsVersion { get; set; }
+
     // Windows
-    public bool WindowControlsEnabled { get; set; }
-    /// <summary>"Left" (macOS) or "Right" (in place of the Windows buttons, never covers app content).</summary>
-    public string WindowControlsPosition { get; set; } = "Left";
+    public bool WindowControlsEnabled { get; set; } = true;
+    /// <summary>"Auto" follows the window's caption buttons. "Left" and "Right" request a fixed side.</summary>
+    public string WindowControlsPosition { get; set; } = "Auto";
+    /// <summary>
+    /// Draw the buttons from inside each app (a small DLL KuryUI loads into ordinary apps), so every window has them, not only the
+    /// active one. Needs <see cref="WindowControlsEnabled"/>. Games are never touched.
+    /// </summary>
+    public bool InjectWindowControls { get; set; } = true;
+    /// <summary>Program names (for example "obs64.exe") that never get in-app buttons.</summary>
+    public List<string> WindowControlsExcludedApps { get; set; } = new();
+    /// <summary>Animate closing and minimising with the window buttons: a fade on close, a genie into the Dock on minimise.</summary>
+    public bool WindowAnimations { get; set; } = true;
+    /// <summary>
+    /// Efficiency mode: "Auto" (while Windows' Energy Saver is on), "On" or "Off". While it is on, KuryUI checks things
+    /// less often, refreshes widgets less often, skips window animations, and asks Windows for EcoQoS.
+    /// </summary>
+    public string EfficiencyMode { get; set; } = "Auto";
     /// <summary>Hide the standard Windows minimize / maximize / close buttons.</summary>
     public bool HideWindowsCaptionButtons { get; set; }
     /// <summary>Keep app windows out of the menu bar / Dock / Stage Manager area.</summary>
@@ -138,7 +222,9 @@ public class AppSettings
 
 public static class SettingsStore
 {
-    public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KuryUI");
+    /// <summary>Where KuryUI keeps its files. PEARUI_DATA (for tests and screenshots) points it somewhere else, so a fresh profile can be tried without touching the real one.</summary>
+    public static readonly string Folder = Environment.GetEnvironmentVariable("PEARUI_DATA")
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KuryUI");
     private static readonly string FilePath = Path.Combine(Folder, "settings.json");
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
@@ -199,6 +285,46 @@ public static class SettingsStore
                 Save(raiseEvent: false);
             }
         }
+
+        Migrate();
+    }
+
+    /// <summary>Bump when a default changes in a way that existing settings files must follow (see <see cref="Migrate"/>).</summary>
+    private const int CurrentVersion = 3;
+
+    /// <summary>
+    /// A new default only reaches people who have no settings file yet: everyone upgrading keeps the value an older version saved.
+    /// Each step below runs once per settings file, then the version is stamped so later choices are never overridden.
+    /// </summary>
+    private static void Migrate()
+    {
+        if (Current.SettingsVersion >= CurrentVersion) return;
+
+        // v1: the Mac window buttons were off and on the left until 1.5.x; they are now on and on the right, in place of the Windows
+        // buttons. Before this version Settings had no switch or position for them, so the old saved values were only ever the old
+        // defaults, never a choice.
+        if (Current.SettingsVersion < 1)
+        {
+            Current.WindowControlsEnabled = true;
+            Current.WindowControlsPosition = "Right";
+            Current.InjectWindowControls = true;
+        }
+
+        // v2: KuryUI's own taskbar (the Dock) is the default experience: the Dock is shown and the Windows taskbar is hidden while KuryUI runs.
+        // Both were off by default for older installs (HideTaskbar) or could have been switched off (DockEnabled); everyone is moved
+        // to the new default once, and can still switch either off afterwards in Settings.
+        if (Current.SettingsVersion < 2)
+        {
+            Current.DockEnabled = true;
+            Current.HideTaskbar = true;
+        }
+
+        // v3: the old "Right" setting meant replacing Windows' buttons. Follow them on mirrored windows too.
+        if (Current.SettingsVersion < 3 && Current.WindowControlsPosition == "Right")
+            Current.WindowControlsPosition = "Auto";
+
+        Current.SettingsVersion = CurrentVersion;
+        Save(raiseEvent: false);
     }
 
     public static void Save(bool raiseEvent = true)

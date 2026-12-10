@@ -16,6 +16,20 @@ internal static class MemoryTrimmer
     private static DispatcherTimer _timer;
     private static bool _collectPending;
     private static int _running;
+    private static DispatcherTimer _periodic;
+
+    /// <summary>Trims a little after start-up, then every few minutes while KuryUI sits in the background.</summary>
+    public static void Start()
+    {
+        if (_periodic != null) return;
+        _periodic = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(45) };
+        _periodic.Tick += (_, _) =>
+        {
+            TrimAsync();
+            _periodic.Interval = TimeSpan.FromMinutes(5);
+        };
+        _periodic.Start();
+    }
 
     /// <summary>Schedules a non-blocking idle trim after <paramref name="delayMs"/>.</summary>
     public static void TrimSoon(int delayMs = 2000, bool collect = true)

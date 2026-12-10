@@ -16,6 +16,7 @@ The Mac's menu bar, Dock, instant search, All Apps, Control Center and Stage Man
 
 [**⬇ Download for Windows**](https://github.com/kuryhuynh/KuryUI/releases/latest) &nbsp;·&nbsp; [Features](#what-you-get) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Contribute](CONTRIBUTING.md)
 
+
 <br>
 
 <img src="docs/screenshots/desktop-dark.png" alt="KuryUI desktop: menu bar on top and the Dock at the bottom" width="860">
@@ -42,6 +43,9 @@ Windows is powerful, but its desktop can feel cluttered. KuryUI gives it a calme
 ### Menu bar and Dock
 
 A slim menu bar runs across the top of every display: the pear menu (Settings, Sleep, Restart, Shut Down, Lock…), the name of the app you're using with its File / Edit / View / Window / Help menus, and on the right your now-playing track, battery, Wi‑Fi, volume, search, Control Center and the clock.
+
+- **Clock in the middle:** turn on "Show the clock in the middle of the menu bar" in Settings → Menu Bar to keep the date and time in the centre of the bar, as in elementary OS. When the items on the right leave it no room, it moves back to the right until there is.
+- **Battery saver:** the battery menu has a switch that turns Windows' Energy Saver on or off. If Windows doesn't take the change, the row opens Windows' own battery saver page instead.
 
 The Dock holds your pinned and running apps. Icons grow as you hover, bounce when an app starts, and a small dot marks the ones that are running. It slides away when you don't need it and returns when you push the pointer to the bottom edge.
 
@@ -95,9 +99,9 @@ Right-click a file, folder or empty space in File Explorer or on the desktop for
 
 ### Clipboard history
 
-A clipboard icon in the menu bar (or `Win` + `Shift` + `V`) opens everything you copied. Type to search, click or press `Enter` to paste, and pin the ones you keep using. History stays until you clear it and is saved encrypted for your Windows account.
+A clipboard icon in the menu bar (or `Win` + `Shift` + `V`) opens everything you copied. Type to search, filter by text, links or images, click or press `Enter` to paste, and pin the ones you keep using. History stays until you clear it and is saved encrypted for your Windows account. Copied images are kept only if you turn on **Keep copied images** in Settings → Menu Bar (off by default, since screenshots can be private).
 
-<img src="docs/screenshots/clipboard-history.png" alt="Clipboard history searching for a word" width="560">
+<img src="docs/screenshots/clipboard-history.png" alt="Clipboard history: your recent copies, with a search box, pinning and delete" width="400">
 
 ### Music and sound in the menu bar
 
@@ -112,7 +116,15 @@ Click the song title for a small player with the cover, a seek bar and the trans
 
 Turn on **Stage Manager** to keep one app in focus: push the pointer to the left edge and your other recent apps slide in as previews.
 
-**Hot Corners** run an action when you push the pointer into a corner: Mission Control, show the desktop, Notification Center, All Apps, Search, Stage Manager, lock, or display off.
+**Hot Corners** run an action when you push the pointer into a corner: Mission Control, show the desktop, Notification Center, All Apps, Search, Stage Manager, the Shelf, lock, or display off.
+
+### The Shelf
+
+A place to hold files while you gather them. Drop files on the Shelf (or on the thin tab at the right edge of the screen), switch apps, then drag them all out together. It keeps links only, so nothing is copied or moved. Open it from a hot corner or your own shortcut, and use it from the keyboard too: `Ctrl` + `V` adds copied files, `Enter` opens, `Delete` takes one off the Shelf. Turn it on in Settings → Desktop & Stage.
+
+### Widgets
+
+A clock, a calendar with your next events, battery and system stats, right on the desktop. They sit behind your windows and never take the focus, and they pause while a game or a full-screen video is in front. Add them, pick small or medium, and put them back in place from Settings → Desktop & Stage; drag one to move it.
 
 ### KuryUI Terminal
 
@@ -177,7 +189,8 @@ Shortcuts work in every app and stay quiet in full-screen games and videos. `Win
 
 - **Real blur and rounded corners**, with a clean fallback if Windows' *Transparency effects* is off.
 - **Your shortcuts still work:** `Win` + `E`, `Win` + `D`, `Win` + `Tab` and the rest are untouched. `Win` + `T` opens the Terminal.
-- **Starts first at sign-in**, at high priority, so your desktop is ready quickly.
+- **Starts first at sign-in**, at high priority, so your desktop is ready quickly, then drops back to normal priority once it has settled.
+- **Efficiency mode** (Settings → General) makes KuryUI lighter on battery: it checks the network, battery and windows less often, refreshes widgets less often, skips window animations and asks Windows to run it on its most efficient cores. By default it follows Windows' Energy Saver; it can also be always on or off.
 - **The Windows taskbar** can be hidden while KuryUI runs. It always comes back when KuryUI quits, even after a crash.
 - **Stays out of the way** of games, movies and presentations: the Windows key and Hot Corners do nothing in a full-screen app.
 

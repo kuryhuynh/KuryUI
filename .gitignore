@@ -4,3 +4,7 @@ obj/
 .vs/
 dist/
 *.kuryui-backup
+native/PearHook/out/
+
+# WPF design-time build leftovers
+*_wpftmp.csproj

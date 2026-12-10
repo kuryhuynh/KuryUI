@@ -100,9 +100,10 @@ public sealed class WindowTracker : IDisposable
         Hook(Win32.EVENT_OBJECT_LOCATIONCHANGE, Win32.EVENT_OBJECT_LOCATIONCHANGE);
         Hook(Win32.EVENT_OBJECT_NAMECHANGE, Win32.EVENT_OBJECT_NAMECHANGE);
 
-        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1.5) };
+        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = Efficiency.Interval(Poll.WindowTracker) };
         _timer.Tick += (_, _) => Refresh();
         _timer.Start();
+        Efficiency.Changed += () => _timer.Interval = Efficiency.Interval(Poll.WindowTracker);
         Refresh();
         UpdateForeground(Win32.GetForegroundWindow());
     }
@@ -149,7 +150,7 @@ public sealed class WindowTracker : IDisposable
     {
         if (hwnd == IntPtr.Zero) return;
         Win32.GetWindowThreadProcessId(hwnd, out uint pid);
-        if (pid == _ownPid) return; // menus / popups of KuryUI must not change the "active app"
+        if (pid == _ownPid && !_ownApps.ContainsKey(hwnd)) return; // menus / popups of KuryUI must not change the "active app"
 
         string cls = Win32.GetClass(hwnd);
         if (cls is "Progman" or "WorkerW" || hwnd == Win32.GetShellWindow())
@@ -173,6 +174,9 @@ public sealed class WindowTracker : IDisposable
     /// <summary>Re-enumerates windows; raises AppsChanged if anything relevant changed.</summary>
     public void Refresh()
     {
+        // Rebuilding the Dock, Stage Manager and menu bar mid-animation makes it stutter; the animation asks for a refresh when it ends.
+        if (KuryUI.WindowControls.WindowAnimator.IsPlaying) return;
+
         var apps = new Dictionary<string, RunningApp>(StringComparer.OrdinalIgnoreCase);
         var order = new List<string>();
 
@@ -243,7 +247,37 @@ public sealed class WindowTracker : IDisposable
         }
         if (IgnoredClasses.Contains(Win32.GetClass(hwnd))) return false;
         Win32.GetWindowThreadProcessId(hwnd, out pid);
-        return pid != _ownPid;
+        return pid != _ownPid || _ownApps.ContainsKey(hwnd);
+    }
+
+    // KuryUI's own windows are not apps of the list (menus and popups must not count), except the ones that say they are: Finder.
+    private readonly ConcurrentDictionary<IntPtr, (string Exe, string Name)> _ownApps = new();   // window -> the program and name it stands for
+
+    /// <summary>
+    /// Makes one of KuryUI's own windows count as an app, standing for <paramref name="exePath"/> (Finder stands for File Explorer, so it
+    /// shows as running on that Dock icon, in the Alt+Tab switcher and in Mission Control, and can be switched back to).
+    /// </summary>
+    public void RegisterOwnWindow(IntPtr hwnd, string exePath, string name = "Finder")
+    {
+        if (hwnd == IntPtr.Zero || string.IsNullOrEmpty(exePath)) return;
+        _ownApps[hwnd] = (exePath, name);
+        QueueRefresh();
+    }
+
+    /// <summary>
+    /// The system's "foreground changed" events skip KuryUI's own windows, so a window registered with <see cref="RegisterOwnWindow"/> says
+    /// itself when it comes to the front: the menu bar then shows it as the app in front.
+    /// </summary>
+    public void NotifyOwnActivated(IntPtr hwnd)
+    {
+        if (!_ownApps.ContainsKey(hwnd)) return;
+        UpdateForeground(hwnd);
+        QueueRefresh();
+    }
+
+    public void UnregisterOwnWindow(IntPtr hwnd)
+    {
+        if (_ownApps.TryRemove(hwnd, out _)) QueueRefresh();
     }
 
     [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("a5cd92ff-29be-454c-8d04-d82879fb3f1b")]
@@ -273,6 +307,9 @@ public sealed class WindowTracker : IDisposable
     /// <summary>Builds a RunningApp (without windows) describing which app owns a window.</summary>
     private RunningApp Describe(IntPtr hwnd, uint pid)
     {
+        if (pid == _ownPid && _ownApps.TryGetValue(hwnd, out var own))
+            return new RunningApp { Key = own.Exe.ToLowerInvariant(), ExePath = own.Exe, Name = own.Name };
+
         string exe = Win32.GetProcessPath(pid);
         string aumid = WindowProps.GetAppUserModelId(hwnd);
 
@@ -534,6 +571,9 @@ public sealed class WindowTracker : IDisposable
         if (pid == _ownPid) return false;
         string cls = Win32.GetClass(fg);
         if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd") return false;
+        // A game in front counts as full screen whatever its window size is right now: it resizes several times on the way into full screen,
+        // and anything of ours left on top at that moment makes it minimise itself.
+        if (!Win32.IsIconic(fg) && GameDetector.IsGameProcess(fg)) return true;
         // A window with a normal title bar is just a big window (WindowFitter shrinks it), not full screen.
         long style = Win32.GetWindowLongPtr(fg, Win32.GWL_STYLE).ToInt64();
         if ((style & 0x00C00000L) == 0x00C00000L) return false;
@@ -763,6 +803,17 @@ public sealed class WindowTracker : IDisposable
         if (exePath != null && path.Equals(exePath, StringComparison.OrdinalIgnoreCase)) return true;
         if (family != null && string.Equals(PackageFamilyFromPath(path), family, StringComparison.OrdinalIgnoreCase)) return true;
         return false;
+    }
+
+    /// <summary>Ends the app's processes immediately, without asking it to close (for apps that hang).</summary>
+    public static void ForceQuitApp(RunningApp app)
+    {
+        foreach (var pid in app.Windows.Select(w => w.Pid).Distinct())
+        {
+            if (pid == (uint)Environment.ProcessId) continue;
+            try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); p.Kill(entireProcessTree: true); }
+            catch { /* already gone, or access denied (elevated app) */ }
+        }
     }
 
     public static void ActivateApp(RunningApp app)

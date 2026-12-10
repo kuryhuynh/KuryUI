@@ -42,12 +42,22 @@ public partial class SettingsWindow : Shell.OverlayWindow
     public SettingsWindow() : base(Shell.SurfaceKind.Popup, noActivate: false)
     {
         InitializeComponent();
+        if (Loc.Current == "he")
+            SettingsPages.FlowDirection = FlowDirection.RightToLeft;
+        // On a small or high-DPI screen the fixed 1060x680 is taller than the work area, and CenterScreen
+        // then puts the title bar above the top edge where it can't be reached or dragged (issue #66).
+        var work = SystemParameters.WorkArea;
+        MaxWidth = work.Width; MaxHeight = work.Height;
+        Width = Math.Min(Width, work.Width); Height = Math.Min(Height, work.Height);
+        MinWidth = Math.Min(640, work.Width); MinHeight = Math.Min(420, work.Height);
         Topmost = false;          // an ordinary window, not an overlay
         ShowInTaskbar = true;
         ToolWindow = false;
+        Shell.OwnAppWindow.Track(this, "KuryUI Settings");   // so it can be found again from the Dock and Alt+Tab
         FallbackCornerRadius = 12;
         Shell.GlassChrome.AddCaptionButtons(CaptionButtons, this);
         Shell.GlassChrome.EnableDrag(this, TopBar);
+        Shell.GlassChrome.EnableDrag(this, SidebarTop);
         ShowWallpaperInHotCorners();
         PreviewKeyDown += OnPageKey;
         SizeChanged += (_, _) => FitWallpaper();
@@ -61,9 +71,12 @@ public partial class SettingsWindow : Shell.OverlayWindow
         BuildServices();
         BuildTerminalCommands();
         BuildExplorerTweaks();
+        BuildWidgetRows();
         BuildShortcuts();
         BuildTerminalKeys();
         BuildLogoPresets();
+        HideInlinePageTitles();
+        BuildNav();
         Nav.SelectedIndex = 0;
 
         SourceInitialized += (_, _) => ApplyTitleBarTheme();
@@ -93,6 +106,9 @@ public partial class SettingsWindow : Shell.OverlayWindow
             MacIconsKeyBox.Password = "";
             MemoryTrimmer.TrimSoon(600);
         };
+        // A widget's own menu (resize, remove) or a drag changes the list while this window is open: redraw the rows.
+        Widgets.WidgetHost.Instance.WidgetsChanged += OnWidgetsChanged;
+        Closed += (_, _) => Widgets.WidgetHost.Instance.WidgetsChanged -= OnWidgetsChanged;
         FillAllApps();
     }
 
@@ -111,9 +127,12 @@ public partial class SettingsWindow : Shell.OverlayWindow
         BuildShortcuts();
         BuildTerminalKeys();
         BuildLogoPresets();
+        BuildNav();
         if (_supportLoaded) { _supportLoaded = false; if (PageSupport.Visibility == Visibility.Visible) _ = LoadSupportAsync(); }
     });
 
+    // Deferred: the event can fire from inside a row's own handler, and the rebuild replaces that row.
+    private void OnWidgetsChanged() => Dispatcher.BeginInvoke(BuildWidgetRows);
     private void OnCatalogLoaded() => Dispatcher.BeginInvoke(FillAllApps);
 
     private void FillAllApps() => AllApps.ItemsSource = AppCatalog.Instance.Apps.ToList();
@@ -135,6 +154,13 @@ public partial class SettingsWindow : Shell.OverlayWindow
         HideTaskbar.IsChecked = S.HideTaskbar;
         ShakeToFindCursor.IsChecked = S.ShakeToFindCursor;
         QuickLookBox.IsChecked = S.QuickLook;
+        AppSwitcherBox.IsChecked = S.MacAppSwitcher;
+        FinderBox.IsChecked = S.FinderOnWinE;
+        WindowButtonsBox.IsChecked = S.WindowControlsEnabled;
+        WindowButtonsInAppBox.IsChecked = S.InjectWindowControls;
+        WindowButtonsInAppBox.IsEnabled = S.WindowControlsEnabled;
+        WindowAnimationsBox.IsChecked = S.WindowAnimations;
+        WindowAnimationsBox.IsEnabled = S.WindowControlsEnabled;
         MacContextMenuBox.IsChecked = S.MacContextMenu;
         ReplaceStartMenu.IsChecked = S.ReplaceStartMenu;
         AutoCheckUpdates.IsChecked = S.AutoCheckUpdates;
@@ -156,18 +182,26 @@ public partial class SettingsWindow : Shell.OverlayWindow
         AccentBox.DisplayMemberPath = nameof(ChoiceItem.Label);
         AccentBox.SelectedItem = accents.FirstOrDefault(a => string.Equals(a.Value, S.Accent, StringComparison.OrdinalIgnoreCase)) ?? accents[0];
 
+        EfficiencyModeBox.SelectedIndex = S.EfficiencyMode switch { "On" => 1, "Off" => 2, _ => 0 };
         UseBlur.IsChecked = S.UseBlur;
         TerminalOpacity.Value = S.TerminalOpacity;
+        TerminalDropdown.IsChecked = S.TerminalDropdown;
+        TerminalDropdownAutoHide.IsChecked = S.TerminalDropdownAutoHide;
         FillTerminalShells();
         AllApps.Text = L.Get("ChooseInstalledApp");
 
         MenuBarEnabled.IsChecked = S.MenuBarEnabled;
         MenuBarAllDisplays.IsChecked = S.MenuBarAllDisplays;
         MenuBarAutoHide.IsChecked = S.MenuBarAutoHide;
+        MenuBarRevealDelay.Value = S.MenuBarRevealDelayMs;
+        MenuBarCornerIgnore.Value = S.MenuBarCornerIgnoreWidth;
         ClockShowDate.IsChecked = S.ClockShowDate;
         ClockShowSeconds.IsChecked = S.ClockShowSeconds;
         Clock24Hour.IsChecked = S.Clock24Hour;
+        ClockCentered.IsChecked = S.ClockCentered;
         ShowBatteryPercent.IsChecked = S.ShowBatteryPercent;
+        WeatherCityBox.Text = S.WeatherCity ?? "";
+        ExternalStatusItemsBox.IsChecked = S.ExternalStatusItems;
         ClipboardHistoryBox.IsChecked = S.ClipboardHistory;
 
         var iconStyles = new[] { IconStyles.Original, IconStyles.BigSur, IconStyles.WhiteSur }
@@ -176,11 +210,20 @@ public partial class SettingsWindow : Shell.OverlayWindow
         IconStyleBox.DisplayMemberPath = nameof(ChoiceItem.Label);
         string globalStyle = IconStyles.Global == IconStyles.Mixed ? IconStyles.WhiteSur : IconStyles.Global;
         IconStyleBox.SelectedItem = iconStyles.FirstOrDefault(i => i.Value == globalStyle) ?? iconStyles[0];
+        ClipboardImagesBox.IsChecked = S.ClipboardImages;
+        MenuBarShowNotifications.IsChecked = S.MenuBarShowNotifications;
+        CustomNotifications.IsChecked = S.CustomNotifications;
+        NotificationSonoma.IsChecked = !string.Equals(S.NotificationStyle, "BigSur", StringComparison.OrdinalIgnoreCase);
+        MenuBarShowDisks.IsChecked = S.MenuBarShowDisks;
+        MenuBarShowInputSource.IsChecked = S.MenuBarShowInputSource;
+        MenuBarShowBrightness.IsChecked = S.MenuBarShowBrightness;
+        MenuBarShowPrivacy.IsChecked = S.MenuBarShowPrivacy;
         MacIconsEnabledBox.IsChecked = S.MacIconsEnabled;
         MacIconsKeyBox.Password = S.MacIconsApiKey ?? "";
 
         DockEnabled.IsChecked = S.DockEnabled;
         DockIconSize.Value = S.DockIconSize;
+        DockCornerRadius.Value = S.DockCornerRadius < 0 ? 14 : Math.Min(S.DockCornerRadius, DockCornerRadius.Maximum);
         DockMagnification.IsChecked = S.DockMagnification;
         DockMagnifiedSize.Value = S.DockMagnifiedSize;
         DockAutoHide.IsChecked = S.DockAutoHide;
@@ -196,16 +239,16 @@ public partial class SettingsWindow : Shell.OverlayWindow
 
         LeftEdgeSwitcherEnabled.IsChecked = S.LeftEdgeSwitcher;
         StageManagerEnabled.IsChecked = KuryUI.StageManager.StageManager.Instance.Enabled;
+        StageStripOnlyAtEdge.IsChecked = S.StageStripOnlyAtEdge;
         DockShowAllApps.IsChecked = S.DockShowAllApps;
+        DockShowMissionControl.IsChecked = S.DockShowMissionControl;
+        ShelfEnabledBox.IsChecked = S.ShelfEnabled;
+        ShelfEdgeTabBox.IsChecked = S.ShelfEdgeTab;
+        WidgetsEnabledBox.IsChecked = S.WidgetsEnabled;
+        AllAppsFoldersFirst.IsChecked = S.AllAppsFoldersFirst;
         foreach (ComboBoxItem i in AllAppsHotkeyBox.Items) if ((string)i.Content == S.AllAppsHotkey) AllAppsHotkeyBox.SelectedItem = i;
-        var hotChoices = Shell.Features.HotCornerActions
-            .Select(v => new ChoiceItem { Value = v, Label = L.HotCornerLabel(v) }).ToList();
         foreach (var (box, value) in new[] { (HotTL, S.HotCornerTopLeft), (HotTR, S.HotCornerTopRight), (HotBL, S.HotCornerBottomLeft), (HotBR, S.HotCornerBottomRight) })
-        {
-            box.ItemsSource = hotChoices;
-            box.DisplayMemberPath = nameof(ChoiceItem.Label);
-            box.SelectedItem = hotChoices.FirstOrDefault(c => c.Value == value) ?? hotChoices[0];
-        }
+            FillHotCorner(box, value);
         TransparencyWarning.Visibility = Backdrop.SystemTransparencyEnabled ? Visibility.Collapsed : Visibility.Visible;
 
         ReloadPins();
@@ -226,6 +269,11 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(HideTaskbar, v => S.HideTaskbar = v);
         Bool(ShakeToFindCursor, v => S.ShakeToFindCursor = v);
         Bool(QuickLookBox, v => S.QuickLook = v);
+        Bool(AppSwitcherBox, v => S.MacAppSwitcher = v);
+        Bool(FinderBox, v => S.FinderOnWinE = v);
+        Bool(WindowButtonsBox, v => { S.WindowControlsEnabled = v; WindowButtonsInAppBox.IsEnabled = v; WindowAnimationsBox.IsEnabled = v; });
+        Bool(WindowAnimationsBox, v => S.WindowAnimations = v);
+        Bool(WindowButtonsInAppBox, v => S.InjectWindowControls = v);
         Bool(MacContextMenuBox, v => S.MacContextMenu = v);
         Bool(ReplaceStartMenu, v => S.ReplaceStartMenu = v);
         Bool(AutoCheckUpdates, v => S.AutoCheckUpdates = v);
@@ -236,15 +284,33 @@ public partial class SettingsWindow : Shell.OverlayWindow
             S.TerminalShell = item.Tag as string ?? "";
             Changed();
         };
+        Bool(TerminalDropdown, v => S.TerminalDropdown = v);
+        Bool(TerminalDropdownAutoHide, v => S.TerminalDropdownAutoHide = v);
         TerminalOpacity.ValueChanged += (_, e) => { if (_loading) return; S.TerminalOpacity = (int)Math.Round(e.NewValue); Changed(); };
         Bool(MenuBarEnabled, v => S.MenuBarEnabled = v);
         Bool(MenuBarAllDisplays, v => S.MenuBarAllDisplays = v);
         Bool(MenuBarAutoHide, v => S.MenuBarAutoHide = v);
+        MenuBarRevealDelay.ValueChanged += (_, e) => { if (_loading) return; S.MenuBarRevealDelayMs = (int)Math.Round(e.NewValue); Changed(); };
+        MenuBarCornerIgnore.ValueChanged += (_, e) => { if (_loading) return; S.MenuBarCornerIgnoreWidth = (int)Math.Round(e.NewValue); Changed(); };
         Bool(ClockShowDate, v => S.ClockShowDate = v);
         Bool(ClockShowSeconds, v => S.ClockShowSeconds = v);
         Bool(Clock24Hour, v => S.Clock24Hour = v);
+        Bool(ClockCentered, v => S.ClockCentered = v);
+        WeatherCityBox.TextChanged += (_, _) => { if (_loading) return; S.WeatherCity = WeatherCityBox.Text.Trim(); Changed(); };
         Bool(ShowBatteryPercent, v => S.ShowBatteryPercent = v);
+        ExternalStatusItemsBox.Click += (_, _) => { if (ExternalStatusItemsBox.IsChecked == true) MenuBar.MenuBarWindow.EnsureSampleFile(); };
+        ExternalOpenFolderButton.Click += (_, _) => MenuBar.MenuBarWindow.OpenExternalItemsFolder();
+        ExternalExampleButton.Click += (_, _) => MenuBar.MenuBarWindow.OpenExternalItemsFolder(MenuBar.MenuBarWindow.CreateExampleScript());
+        Bool(ExternalStatusItemsBox, v => S.ExternalStatusItems = v);
         Bool(ClipboardHistoryBox, v => S.ClipboardHistory = v);
+        Bool(ClipboardImagesBox, v => S.ClipboardImages = v);
+        Bool(MenuBarShowNotifications, v => S.MenuBarShowNotifications = v);
+        Bool(CustomNotifications, v => S.CustomNotifications = v);
+        Bool(NotificationSonoma, v => S.NotificationStyle = v ? "Sonoma" : "BigSur");
+        Bool(MenuBarShowDisks, v => S.MenuBarShowDisks = v);
+        Bool(MenuBarShowInputSource, v => S.MenuBarShowInputSource = v);
+        Bool(MenuBarShowBrightness, v => S.MenuBarShowBrightness = v);
+        Bool(MenuBarShowPrivacy, v => S.MenuBarShowPrivacy = v);
         IconStyleBox.SelectionChanged += async (_, _) =>
         {
             if (_loading || IconStyleBox.SelectedItem is not ChoiceItem item) return;
@@ -286,6 +352,13 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(LauncherSearchFiles, v => S.LauncherSearchFiles = v);
         Bool(DockShowAllApps, v => S.DockShowAllApps = v);
         Bool(LeftEdgeSwitcherEnabled, v => S.LeftEdgeSwitcher = v);
+        Bool(DockShowMissionControl, v => S.DockShowMissionControl = v);
+        Bool(AllAppsFoldersFirst, v => S.AllAppsFoldersFirst = v);
+        Bool(ShelfEnabledBox, v => S.ShelfEnabled = v);
+        Bool(ShelfEdgeTabBox, v => S.ShelfEdgeTab = v);
+        Bool(WidgetsEnabledBox, v => S.WidgetsEnabled = v);
+        WidgetsResetButton.Click += (_, _) => Widgets.WidgetHost.Instance.ResetPositions();
+        Bool(StageStripOnlyAtEdge, v => S.StageStripOnlyAtEdge = v);
         StageManagerEnabled.Click += (_, _) => KuryUI.StageManager.StageManager.Instance.SetEnabled(StageManagerEnabled.IsChecked == true);
         AllAppsHotkeyBox.SelectionChanged += (_, _) =>
         {
@@ -293,10 +366,10 @@ public partial class SettingsWindow : Shell.OverlayWindow
             S.AllAppsHotkey = (string)item.Content;
             Changed();
         };
-        HotTL.SelectionChanged += (_, _) => { if (!_loading && HotTL.SelectedItem is ChoiceItem c) { S.HotCornerTopLeft = c.Value; Changed(); } };
-        HotTR.SelectionChanged += (_, _) => { if (!_loading && HotTR.SelectedItem is ChoiceItem c) { S.HotCornerTopRight = c.Value; Changed(); } };
-        HotBL.SelectionChanged += (_, _) => { if (!_loading && HotBL.SelectedItem is ChoiceItem c) { S.HotCornerBottomLeft = c.Value; Changed(); } };
-        HotBR.SelectionChanged += (_, _) => { if (!_loading && HotBR.SelectedItem is ChoiceItem c) { S.HotCornerBottomRight = c.Value; Changed(); } };
+        HotTL.SelectionChanged += (_, _) => HotCornerPicked(HotTL, () => S.HotCornerTopLeft, v => S.HotCornerTopLeft = v);
+        HotTR.SelectionChanged += (_, _) => HotCornerPicked(HotTR, () => S.HotCornerTopRight, v => S.HotCornerTopRight = v);
+        HotBL.SelectionChanged += (_, _) => HotCornerPicked(HotBL, () => S.HotCornerBottomLeft, v => S.HotCornerBottomLeft = v);
+        HotBR.SelectionChanged += (_, _) => HotCornerPicked(HotBR, () => S.HotCornerBottomRight, v => S.HotCornerBottomRight = v);
 
         LanguageBox.SelectionChanged += (_, _) =>
         {
@@ -306,6 +379,12 @@ public partial class SettingsWindow : Shell.OverlayWindow
         };
         ThemeBox.SelectionChanged += (_, _) => { if (!_loading && ThemeBox.SelectedItem is ChoiceItem c) { S.Theme = c.Value; Changed(); } };
         AccentBox.SelectionChanged += (_, _) => { if (!_loading && AccentBox.SelectedItem is ChoiceItem c) { S.Accent = c.Value; Changed(); } };
+        EfficiencyModeBox.SelectionChanged += (_, _) =>
+        {
+            if (_loading || EfficiencyModeBox.SelectedItem is not ComboBoxItem item) return;
+            S.EfficiencyMode = item.Tag as string ?? "Auto";
+            Changed();
+        };
         HotkeyBox.SelectionChanged += (_, _) =>
         {
             if (_loading || HotkeyBox.SelectedItem is not ComboBoxItem item) return;
@@ -315,6 +394,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
                 HotkeyError.Visibility = App.Instance.LauncherHotkeyOk ? Visibility.Collapsed : Visibility.Visible);
         };
         DockIconSize.ValueChanged += (_, e) => { if (_loading) return; S.DockIconSize = e.NewValue; Changed(); };
+        DockCornerRadius.ValueChanged += (_, e) => { if (_loading) return; S.DockCornerRadius = Math.Round(e.NewValue); Changed(); };
         DockMagnifiedSize.ValueChanged += (_, e) => { if (_loading) return; S.DockMagnifiedSize = e.NewValue; Changed(); };
     }
 
@@ -436,6 +516,65 @@ public partial class SettingsWindow : Shell.OverlayWindow
         }
     }
 
+    // ---------- desktop widgets ----------
+    private static string WidgetKindLabel(string kind) => kind == "Stats" ? "System Stats" : kind == "Year" ? "Year Progress" : kind == "SpeedTest" ? "Speed Test" : kind; // Clock, Calendar, Battery
+
+    /// <summary>
+    /// One row per widget kind: a switch that adds it to the desktop or removes every widget of that kind, and its size.
+    /// WidgetHost saves the list itself (without the settings event), so these rows never call <see cref="Changed"/>.
+    /// </summary>
+    private void BuildWidgetRows()
+    {
+        bool wasLoading = _loading;
+        _loading = true;   // filling the size lists must not count as a choice
+        WidgetsList.Children.Clear();
+        var list = S.Widgets ?? new List<Widgets.WidgetPlacement>();
+        foreach (var k in Widgets.WidgetLayout.Kinds)
+        {
+            string kind = k;
+            string label = Loc.T(WidgetKindLabel(kind));
+            var placements = list.Where(p => p.Kind == kind).ToList();
+            bool has = placements.Count > 0;
+            string size = has ? Widgets.WidgetLayout.NormalizeSize(placements[0].Size) : "Small";
+
+            var box = new CheckBox { Content = label, IsChecked = has, VerticalAlignment = VerticalAlignment.Center };
+            var sizeBox = new ComboBox { Style = (Style)FindResource("MacCombo"), MinWidth = 120, VerticalAlignment = VerticalAlignment.Center, IsEnabled = has };
+            foreach (var option in new[] { "Small", "Medium" })
+            {
+                var item = new ComboBoxItem { Tag = option, Content = Loc.T(option) };
+                sizeBox.Items.Add(item);
+                if (option == size) sizeBox.SelectedItem = item;
+            }
+            System.Windows.Automation.AutomationProperties.SetName(sizeBox, Loc.F("{0} widget size", label));
+            Grid.SetColumn(sizeBox, 1);
+
+            box.Click += (_, _) =>
+            {
+                if (box.IsChecked == true)
+                    Widgets.WidgetHost.Instance.Add(kind, (sizeBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Small");
+                else
+                    Widgets.WidgetHost.Instance.RemoveKind(kind);
+            };
+            sizeBox.SelectionChanged += (_, _) =>
+            {
+                if (_loading || sizeBox.SelectedItem is not ComboBoxItem item) return;
+                string chosen = (string)item.Tag;
+                foreach (var p in (S.Widgets ?? new()).Where(p => p.Kind == kind).ToList())
+                    Widgets.WidgetHost.Instance.Resize(p.Id, chosen);
+            };
+
+            var row = new Grid { Style = (Style)FindResource("Row") };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(box);
+            row.Children.Add(sizeBox);
+            WidgetsList.Children.Add(new Separator());
+            WidgetsList.Children.Add(row);
+        }
+        WidgetsResetButton.IsEnabled = list.Count > 0;
+        _loading = wasLoading;
+    }
+
     // ---------- terminal commands (wg, update) ----------
     private void BuildTerminalCommands()
     {
@@ -508,6 +647,21 @@ public partial class SettingsWindow : Shell.OverlayWindow
             row.Children.Add(keys); row.Children.Add(label); row.Children.Add(on); row.Children.Add(edit); row.Children.Add(remove);
             ShortcutsList.Children.Add(row);
         }
+    }
+
+    /// <summary>A pill-shaped Dock: the value is cut down to half the plate's height, so it stays a capsule at any icon size.</summary>
+    private void DockCapsule_Click(object sender, RoutedEventArgs e)
+    {
+        S.DockCornerRadius = 999;
+        _loading = true; DockCornerRadius.Value = DockCornerRadius.Maximum; _loading = false;
+        Changed();
+    }
+
+    private void DockCornerDefault_Click(object sender, RoutedEventArgs e)
+    {
+        S.DockCornerRadius = -1;
+        _loading = true; DockCornerRadius.Value = 14; _loading = false;
+        Changed();
     }
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
@@ -767,6 +921,47 @@ public partial class SettingsWindow : Shell.OverlayWindow
         }
     }
 
+    /// <summary>Fills a corner's list: the actions, the recorded shortcut if there is one, and "Custom Shortcut…" to record a new one.</summary>
+    private void FillHotCorner(ComboBox box, string value)
+    {
+        bool wasLoading = _loading;
+        _loading = true;   // rebuilding the list must not count as a choice
+        box.Items.Clear();
+        bool custom = Shell.Features.IsKeys(value);
+        string sel = Shell.Features.HotCornerActions.Contains(value) ? value : custom ? value : "None";
+        foreach (var a in Shell.Features.HotCornerActions)
+        {
+            var item = new ComboBoxItem { Tag = a, Content = L.HotCornerLabel(a) };
+            box.Items.Add(item);
+            if (a == sel) box.SelectedItem = item;
+        }
+        if (custom)
+        {
+            var current = new ComboBoxItem { Tag = value, Content = Loc.F("Shortcut: {0}", value[Shell.Features.KeysPrefix.Length..]) };
+            box.Items.Add(current);
+            box.SelectedItem = current;
+        }
+        box.Items.Add(new ComboBoxItem { Tag = "custom", Content = Loc.T("Custom Shortcut…") });
+        _loading = wasLoading;
+    }
+
+    private void HotCornerPicked(ComboBox box, Func<string> get, Action<string> set)
+    {
+        if (_loading) return;
+        string tag = (box.SelectedItem as ComboBoxItem)?.Tag as string ?? "None";
+        if (tag == "custom")
+        {
+            string now = get();
+            var dialog = new KeyRecordDialog(Loc.T("Hot corner shortcut"), Shell.Features.IsKeys(now) ? now[Shell.Features.KeysPrefix.Length..] : "",
+                keys => Shell.Shortcuts.IsSafe(keys) ? null : Loc.T("Add Ctrl, Alt, Shift or the Windows key (function keys can stand alone).")) { Owner = this };
+            if (dialog.ShowDialog() != true) { FillHotCorner(box, now); return; }   // cancelled: keep what it was
+            tag = Shell.Features.KeysPrefix + dialog.Result;
+        }
+        set(tag);
+        FillHotCorner(box, tag);
+        Changed();
+    }
+
     private void ChangeTerminalKey(Terminal.TerminalKeys.Def def)
     {
         var title = L.TerminalKeyTitle(def.Id, def.Title);
@@ -880,6 +1075,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
     /// <summary>Up and Down (and Page Up / Page Down) scroll the page, unless the focused control needs the arrows itself.</summary>
     private void OnPageKey(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { SearchBox.Focus(); SearchBox.SelectAll(); e.Handled = true; return; }
         if (e.Key is not (Key.Up or Key.Down or Key.PageUp or Key.PageDown)) return;
         var focused = Keyboard.FocusedElement as DependencyObject;
         if (focused is ComboBox or TextBox or Slider or PasswordBox or ComboBoxItem) return;
@@ -906,15 +1102,183 @@ public partial class SettingsWindow : Shell.OverlayWindow
         else HotScreen.SetResourceReference(Border.BackgroundProperty, "Brush.Accent");
     }
 
+    /// <summary>Switches to the page with this tag ("General", "Desktop"...); an unknown tag leaves the page as it is.</summary>
+    public void ShowPage(string tag)
+    {
+        foreach (var item in Nav.Items.OfType<ListBoxItem>())
+            if (item.Tag as string == tag) { Nav.SelectedItem = item; return; }
+    }
+
+    // ---------- sidebar ----------
+    /// <summary>The pages in the sidebar: tag, icon glyph, icon colour, then a thin gap before the next group when Gap is true.</summary>
+    private static readonly (string Tag, string Glyph, string Color, bool Gap)[] NavPages =
+    {
+        ("General", "\uE713", "#8E8E93", true),
+        ("MenuBar", "\uE700", "#0A84FF", false),
+        ("Dock", "\uE8A9", "#5E5CE6", false),
+        ("Desktop", "\uE7F4", "#30B0C7", false),
+        ("Wallpaper", "\uEB9F", "#FF375F", false),
+        ("Launcher", "\uE721", "#64D2FF", true),
+        ("Shortcuts", "\uE765", "#636366", false),
+        ("Performance", "\uE945", "#FF9F0A", true),
+        ("Support", "\uEB51", "#FF453A", false),
+        ("About", "\uE946", "#8E8E93", false),
+    };
+
+    private (string Tag, FrameworkElement Page)[] Pages() => new (string, FrameworkElement)[]
+    {
+        ("General", PageGeneral), ("MenuBar", PageMenuBar), ("Dock", PageDock), ("Desktop", PageDesktop), ("Wallpaper", PageWallpaper),
+        ("Launcher", PageLauncher), ("Shortcuts", PageShortcuts), ("Performance", PagePerformance), ("Support", PageSupport), ("About", PageAbout),
+    };
+
+    private static Border IconTile(string glyph, string color, double size, double font) => new()
+    {
+        Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.25),
+        Background = new LinearGradientBrush(
+            Lighten((Color)ColorConverter.ConvertFromString(color), 0.18), (Color)ColorConverter.ConvertFromString(color), 90),
+        Child = new TextBlock { Text = glyph, FontSize = font, Foreground = Brushes.White, Style = (Style)Application.Current.FindResource("Icon") },
+    };
+
+    private static Color Lighten(Color c, double t) =>
+        Color.FromRgb((byte)(c.R + (255 - c.R) * t), (byte)(c.G + (255 - c.G) * t), (byte)(c.B + (255 - c.B) * t));
+
+    /// <summary>Fills the sidebar (again after a language change), keeping the page that is open.</summary>
+    private void BuildNav()
+    {
+        string selected = (Nav.SelectedItem as ListBoxItem)?.Tag as string;
+        Nav.Items.Clear();
+        foreach (var (tag, glyph, color, gap) in NavPages)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(IconTile(glyph, color, 24, 13));
+            row.Children.Add(new TextBlock { Text = L.Get("Nav" + tag), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, FontSize = 13 });
+            Nav.Items.Add(new ListBoxItem { Tag = tag, Content = row, Margin = new Thickness(0, 0, 0, gap ? 10 : 0) });
+        }
+        if (selected != null) ShowPage(selected);
+        if (SearchBox.Text.Length > 0) ApplySearch();
+    }
+
+    private void UpdateHeader(string tag)
+    {
+        var page = NavPages.FirstOrDefault(p => p.Tag == tag);
+        if (page.Tag == null) return;
+        var c = (Color)ColorConverter.ConvertFromString(page.Color);
+        HeaderIcon.Background = new LinearGradientBrush(Lighten(c, 0.18), c, 90);
+        HeaderGlyph.Text = page.Glyph;
+        HeaderTitle.Text = L.Get("Nav" + tag);
+        HeaderDesc.Text = L.Get("Nav" + tag + "Desc");
+    }
+
+    /// <summary>The page title now sits in the header: hide the copy at the top of each page.</summary>
+    private void HideInlinePageTitles()
+    {
+        var title = (Style)FindResource("SectionTitle");
+        foreach (var (_, page) in Pages())
+            if (page is Panel panel && panel.Children.Count > 0 && panel.Children[0] is TextBlock t && t.Style == title)
+                t.Visibility = Visibility.Collapsed;
+    }
+
+    // ---------- search: filters the sidebar and finds the setting on the page ----------
+    private int _matchIndex;
+    private DispatcherTimer _revealDebounce;
+
+    private static string Fold(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        var sb = new System.Text.StringBuilder(s.Length);
+        foreach (char ch in s.Normalize(System.Text.NormalizationForm.FormD))
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark)
+                sb.Append(ch is 'đ' or 'Đ' ? 'd' : char.ToLowerInvariant(ch));
+        return sb.ToString();
+    }
+
+    /// <summary>Switches, labels and buttons on a page whose text contains the query, in page order.</summary>
+    private static List<FrameworkElement> Matches(DependencyObject root, string q)
+    {
+        var found = new List<FrameworkElement>();
+        void Walk(DependencyObject d)
+        {
+            if (d is FrameworkElement { Visibility: Visibility.Collapsed } fe && fe is not Panel) return;
+            string text = d switch
+            {
+                CheckBox cb => cb.Content as string,
+                Button b => b.Content as string,
+                TextBlock tb => tb.Text,
+                _ => null,
+            };
+            if (text != null && Fold(text).Contains(q)) { found.Add((FrameworkElement)d); if (d is CheckBox or Button) return; }
+            foreach (var child in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>()) Walk(child);
+        }
+        Walk(root);
+        return found;
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        bool empty = SearchBox.Text.Length == 0;
+        SearchPlaceholder.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        SearchClear.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        _matchIndex = 0;
+        ApplySearch();
+        // A short pause in typing scrolls to the first matching setting.
+        _revealDebounce ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _revealDebounce.Tick -= RevealAfterPause;
+        _revealDebounce.Tick += RevealAfterPause;
+        _revealDebounce.Stop();
+        if (!empty) _revealDebounce.Start();
+    }
+
+    private void RevealAfterPause(object sender, EventArgs e) { _revealDebounce.Stop(); RevealMatch(next: false); }
+
+    private void ApplySearch()
+    {
+        string q = Fold(SearchBox.Text.Trim());
+        var pages = Pages().ToDictionary(p => p.Tag, p => p.Page);
+        ListBoxItem firstVisible = null;
+        foreach (var item in Nav.Items.OfType<ListBoxItem>())
+        {
+            string tag = (string)item.Tag;
+            bool show = q.Length == 0 || Fold(L.Get("Nav" + tag)).Contains(q) || Matches(pages[tag], q).Count > 0;
+            item.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (show) firstVisible ??= item;
+        }
+        SearchEmpty.Visibility = firstVisible == null ? Visibility.Visible : Visibility.Collapsed;
+        if (firstVisible != null && (Nav.SelectedItem as ListBoxItem)?.Visibility != Visibility.Visible) Nav.SelectedItem = firstVisible;
+    }
+
+    /// <summary>Enter: scrolls to the next setting on this page that matches, and makes it blink so it is easy to spot.</summary>
+    private void RevealMatch(bool next)
+    {
+        string q = Fold(SearchBox.Text.Trim());
+        if (q.Length == 0) return;
+        string tag = (Nav.SelectedItem as ListBoxItem)?.Tag as string;
+        var page = Pages().FirstOrDefault(p => p.Tag == tag).Page;
+        if (page == null) return;
+        var found = Matches(page, q);
+        if (found.Count == 0) return;
+        if (next) _matchIndex++;
+        var el = found[((_matchIndex % found.Count) + found.Count) % found.Count];
+        el.BringIntoView();
+        var blink = new System.Windows.Media.Animation.DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(380)) { RepeatBehavior = new System.Windows.Media.Animation.RepeatBehavior(3) };
+        el.BeginAnimation(OpacityProperty, blink);
+    }
+
+    private void SearchBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { RevealMatch(next: true); e.Handled = true; }
+        else if (e.Key == Key.Escape && SearchBox.Text.Length > 0) { SearchBox.Clear(); e.Handled = true; }
+    }
+
+    private void SearchClear_Click(object sender, RoutedEventArgs e) { SearchBox.Clear(); SearchBox.Focus(); }
+
     private void Nav_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         string tag = (Nav.SelectedItem as ListBoxItem)?.Tag as string ?? "General";
-        foreach (var (name, page) in new (string, FrameworkElement)[]
-                 {
-                     ("General", PageGeneral), ("MenuBar", PageMenuBar), ("Dock", PageDock), ("Desktop", PageDesktop), ("Wallpaper", PageWallpaper),
-                     ("Launcher", PageLauncher), ("Shortcuts", PageShortcuts), ("Performance", PagePerformance), ("Support", PageSupport), ("About", PageAbout),
-                 })
+        foreach (var (name, page) in Pages())
             page.Visibility = name == tag ? Visibility.Visible : Visibility.Collapsed;
+        UpdateHeader(tag);
+        PageScroll.ScrollToTop();
+        if (SearchBox.Text.Trim().Length > 0) { _matchIndex = 0; Dispatcher.BeginInvoke(() => RevealMatch(next: false), DispatcherPriority.Loaded); }
         if (tag == "Wallpaper" && WallpaperHost.Child == null)
         {
             WallpaperHost.Child = _wallpaperPicker = new Shell.WallpaperPicker(420);
@@ -1038,6 +1402,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
     }
 
     private void Tour_Click(object sender, RoutedEventArgs e) => App.Instance.ShowOnboarding();
+
     private void MacIconsKey_Click(object sender, RoutedEventArgs e) => Launch.Open(MacIcons.SiteUrl);
 
     private void MacIconsReset_Click(object sender, RoutedEventArgs e)

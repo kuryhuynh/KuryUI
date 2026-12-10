@@ -4,6 +4,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <PlatformTarget>x64</PlatformTarget>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>disable</Nullable>
@@ -22,9 +23,14 @@
     <Copyright>Copyright © Guru Swarupa</Copyright>
     <Description>A macOS-style menu bar, dock, launcher and control center for Windows.</Description>
     <ApplicationIcon>KuryUI.ico</ApplicationIcon>
+    <!-- Memory: no background-GC thread and its extra heap, no profile-guided JIT instrumentation, and a GC that
+         releases memory back to Windows sooner. KuryUI is a long-running background process, so footprint matters. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
   <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
     <InternalsVisibleTo Include="KuryUI.Tests" />
   </ItemGroup>
 
@@ -40,9 +46,15 @@
     <EmbeddedResource Include="Assets\bank-qr.jpg" LogicalName="KuryUI.bank-qr.jpg" />
     <Content Include="info.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="info" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The icons new installs start with for All Apps and the Recycle Bin (see MacIcons.BundledDefault). -->
+    <Content Include="Assets\DefaultIcons\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The part of the window buttons that runs inside other apps: build it with native\PearHook\build.ps1 (the installer script does). -->
+    <Content Include="..\..\native\PearHook\out\PearHook64.dll" Link="PearHook64.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             Condition="Exists('..\..\native\PearHook\out\PearHook64.dll')" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Ical.Net" Version="5.2.4" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
     <PackageReference Include="SharpVectors.Wpf" Version="1.8.6" />
     <PackageReference Include="System.Data.OleDb" Version="8.0.1" />

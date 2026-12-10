@@ -125,6 +125,10 @@ public static class Win32
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+    public const uint WM_NCLBUTTONDOWN = 0x00A1;
+    public const int HTCAPTION = 2;
+    public const long WS_MAXIMIZEBOX = 0x00010000L;
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder s, int n);
@@ -322,7 +326,11 @@ public static class Win32
     public static void ActivateWindow(IntPtr hWnd)
     {
         if (hWnd == IntPtr.Zero || !IsWindow(hWnd)) return;
+        // A game is brought back the way Alt+Tab does it. A plain restore puts it in its small windowed size, and the Alt key tap below reaches
+        // it as a key press; either can knock it out of full screen.
+        if (KuryUI.Core.GameDetector.IsGameProcess(hWnd)) { KuryUI.Core.GameDetector.RaiseAboutToActivate(); SwitchToThisWindow(hWnd, true); return; }
         if (!IsWindowVisible(hWnd)) ShowWindow(hWnd, SW_SHOW);
+
         if (IsIconic(hWnd)) ShowWindow(hWnd, SW_RESTORE);
 
         AllowSetForegroundWindow(ASFW_ANY);

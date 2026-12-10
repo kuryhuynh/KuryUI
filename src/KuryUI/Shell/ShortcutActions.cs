@@ -33,7 +33,12 @@ public static class ShortcutActions
     {
         // KuryUI
         A("search", GroupKuryUI, "Open search", () => App.Instance.ToggleLauncher()),
-        A("explorer", GroupLaunch, "Open File Explorer", () => RunOrRaise("explorer.exe")),
+        // Win+E: KuryUI's Finder (opens it, or hides it when it is the window in front), unless Settings → General says File Explorer.
+        A("explorer", GroupLaunch, "Open Finder or File Explorer", () =>
+        {
+            if (SettingsStore.Current.FinderOnWinE) Finder.FinderWindow.Toggle(); else RunOrRaise("explorer.exe");
+        }),
+        A("finder", GroupKuryUI, "Show or hide Finder", () => Finder.FinderWindow.Toggle()),
         A("clipboard", GroupKuryUI, "Open clipboard history", () => App.Instance.ToggleClipboardHistory()),
         A("allapps", GroupKuryUI, "Open All Apps", () => App.Instance.ToggleAllApps()),
         A("terminal", GroupKuryUI, "Show or hide Terminal", () => Terminal.TerminalWindow.Toggle()),
@@ -41,6 +46,8 @@ public static class ShortcutActions
         A("controlcenter", GroupKuryUI, "Toggle Control Center", () => App.Instance.ToggleControlCenter(Forms.Screen.FromPoint(Forms.Cursor.Position))),
         A("missioncontrol", GroupKuryUI, "Mission Control (all windows)", Features.MissionControl),
         A("stagemanager", GroupKuryUI, "Toggle Stage Manager", ToggleStageManager),
+        A("shelf", GroupKuryUI, "Show or hide the Shelf", () => App.Instance.ToggleShelf()),
+        A("widgets", GroupKuryUI, "Show or hide widgets", ToggleWidgets),
         A("settings", GroupKuryUI, "Open KuryUI Settings", () => App.Instance.ShowSettings()),
         A("darkmode", GroupKuryUI, "Toggle Dark Mode", () => SystemStatus.SetSystemDark(!SystemStatus.IsSystemDark())),
 
@@ -136,6 +143,13 @@ public static class ShortcutActions
         StageManager.StageManager.Instance.SetEnabled(on);
         SettingsStore.Current.StageManager = on;
         SettingsStore.Save(raiseEvent: false);
+    }
+
+    /// <summary>Turns the desktop widgets on or off. The save raises the settings event, so App applies it like a Settings change.</summary>
+    private static void ToggleWidgets()
+    {
+        SettingsStore.Current.WidgetsEnabled = !SettingsStore.Current.WidgetsEnabled;
+        SettingsStore.Save();
     }
 
     private static void ChangeBrightness(int delta)

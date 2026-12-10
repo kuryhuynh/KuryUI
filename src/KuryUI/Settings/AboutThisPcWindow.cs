@@ -55,6 +55,7 @@ internal sealed class AboutThisPcWindow : OverlayWindow
         Topmost = false;        // an ordinary window, not an overlay
         ShowInTaskbar = true;   // so it can be minimized and found again
         ToolWindow = false;
+        OwnAppWindow.Track(this, "About This PC");   // so it can be found again from the Dock and Alt+Tab
         Width = 900;
         Height = 580;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -65,7 +66,7 @@ internal sealed class AboutThisPcWindow : OverlayWindow
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var controls = WindowButtons();
-        Grid.SetColumn(controls, 2);
+        Grid.SetColumn(controls, 0); Grid.SetColumnSpan(controls, 3);
         var segmented = new Border { Child = _tabBar, CornerRadius = new CornerRadius(8), Padding = new Thickness(2), VerticalAlignment = VerticalAlignment.Center, Background = Soft(0.07, 0.05) };
         Grid.SetColumn(segmented, 1);
         top.Children.Add(controls);
@@ -115,28 +116,13 @@ internal sealed class AboutThisPcWindow : OverlayWindow
         };
     }
 
-    // ---------- window controls (Windows style, top right) ----------
+    // ---------- window controls (the red, yellow and green buttons, top left) ----------
 
     private UIElement WindowButtons()
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
-        panel.Children.Add(CaptionButton("", Core.L.Pick("Minimize", "Thu nhỏ"), () => WindowState = WindowState.Minimized, false, out _));
-        panel.Children.Add(CaptionButton("", Core.L.Pick("Close", "Đóng"), Close, true, out _));
+        var panel = new StackPanel();
+        Shell.GlassChrome.AddCaptionButtons(panel, this);
         return panel;
-    }
-
-    private static Border CaptionButton(string glyph, string tip, Action click, bool close, out TextBlock icon)
-    {
-        icon = new TextBlock { Text = glyph, FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-        icon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        icon.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-        var glyphBlock = icon;
-        var b = new Border { Width = 46, Height = 32, Background = Brushes.Transparent, Child = icon, ToolTip = tip, Tag = "nodrag" };
-        var hover = close ? new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C)) : Soft(0.12, 0.08);
-        b.MouseEnter += (_, _) => { b.Background = hover; if (close) glyphBlock.Foreground = Brushes.White; };
-        b.MouseLeave += (_, _) => { b.Background = Brushes.Transparent; if (close) glyphBlock.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text"); };
-        b.MouseLeftButtonUp += (_, _) => click();
-        return b;
     }
 
     /// <summary>True when the click landed on something clickable (a tab, a button, text you can select), which must not start a window drag.</summary>
@@ -163,6 +149,7 @@ internal sealed class AboutThisPcWindow : OverlayWindow
         AddTab("Storage", Storage);
         if (p.HasBattery) AddTab("Battery", Battery);
         AddTab("Network", Network);
+        Loc.TranslateTree(_tabBar);
         Select(_selected);
     }
 
@@ -204,7 +191,11 @@ internal sealed class AboutThisPcWindow : OverlayWindow
             pill.Effect = on && !Dark ? new DropShadowEffect { BlurRadius = 4, ShadowDepth = 0.5, Opacity = 0.18 } : null;
             label.Opacity = on ? 1 : 0.72;
             label.FontWeight = on ? FontWeights.Medium : FontWeights.Normal;
-            if (on) _content.Child = build();
+            if (on)
+            {
+                _content.Child = build();
+                Loc.TranslateTree(_content);
+            }
         }
     }
 
@@ -260,7 +251,7 @@ internal sealed class AboutThisPcWindow : OverlayWindow
 
     private static Border PillButton(string text, Action click)
     {
-        var label = new TextBlock { Text = text, FontSize = 12, Margin = new Thickness(14, 4, 14, 5), HorizontalAlignment = HorizontalAlignment.Center };
+        var label = new TextBlock { Text = Loc.T(text), FontSize = 12, Margin = new Thickness(14, 4, 14, 5), HorizontalAlignment = HorizontalAlignment.Center };
         var b = new Border
         {
             Child = label, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 10, 0), Cursor = Cursors.Hand, Tag = "nodrag",
@@ -299,7 +290,7 @@ internal sealed class AboutThisPcWindow : OverlayWindow
         {
             if (string.IsNullOrWhiteSpace(value)) return;
             facts.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
-            var l = new TextBlock { Text = label, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
+            var l = new TextBlock { Text = Loc.T(label), FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
             var v = new TextBlock { Text = value, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.9 };
             Grid.SetRow(l, row); Grid.SetRow(v, row); Grid.SetColumn(l, 1); Grid.SetColumn(v, 2);
             facts.Children.Add(l); facts.Children.Add(v);
@@ -508,7 +499,7 @@ internal sealed class AboutThisPcWindow : OverlayWindow
     {
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         stack.Children.Add(new TextBlock { Text = value, FontSize = 26, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center });
-        stack.Children.Add(new TextBlock { Text = caption, FontSize = 12, Opacity = 0.62, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 2, 0, 0) });
+        stack.Children.Add(new TextBlock { Text = Loc.T(caption), FontSize = 12, Opacity = 0.62, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 2, 0, 0) });
         return new Border { Child = stack, CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 16, 10, 16), Background = Soft(0.07, 0.045) };
     }
 

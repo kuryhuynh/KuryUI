@@ -124,6 +124,11 @@ public sealed class StageManager : IWindowStripSource
 
     public System.Windows.Media.ImageSource Snapshot(IntPtr hwnd) => WindowSnapshots.Get(hwnd);
 
+    public void SetSnapshot(IntPtr hwnd, System.Windows.Media.ImageSource picture)
+    {
+        if (picture is System.Windows.Media.Imaging.BitmapSource b) WindowSnapshots.Set(hwnd, b);
+    }
+
     public void TakeSnapshot(IntPtr hwnd) => WindowSnapshots.Capture(hwnd);
 
     private void TuckAway(RunningApp app, HashSet<IntPtr> except = null)
@@ -132,6 +137,7 @@ public sealed class StageManager : IWindowStripSource
         {
             if (except != null && except.Contains(w.Hwnd)) continue;
             if (w.Minimized || Win32.IsIconic(w.Hwnd) || !Win32.IsOnMonitor(w.Hwnd, Screen)) continue;
+            if (GameDetector.IsGameWindow(w.Hwnd)) continue;   // never minimise a game for the stage
             TakeSnapshot(w.Hwnd);
             // SHOWMINNOACTIVE: minimizing must not hand focus to yet another app.
             Win32.ShowWindowAsync(w.Hwnd, SW_SHOWMINNOACTIVE);
@@ -155,6 +161,10 @@ public sealed class StageManager : IWindowStripSource
         var app = Tracker.ForegroundApp;
         var fg = Tracker.ForegroundWindow;
         if (app == null || fg == IntPtr.Zero || !Win32.IsOnMonitor(fg, Screen)) return;
+
+        // A game or full-screen app in front: leave everything as it is. Tucking windows away or swapping the stage while it starts knocks it
+        // out of full screen.
+        if (GameDetector.IsGameWindow(fg) || FullScreenGuard.IsFullScreenAppActive()) return;
 
         // Popups, menus, tooltips, notifications, splash screens and tiny tool windows are not apps: never swap the stage for them.
         if (!Tracker.IsStageWindow(fg)) { StripChanged?.Invoke(); return; }

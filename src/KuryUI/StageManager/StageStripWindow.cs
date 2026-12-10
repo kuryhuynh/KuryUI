@@ -50,6 +50,7 @@ public sealed class StageStripWindow : OverlayWindow
     private DateTime _lastSnapshots = DateTime.MinValue;
     private bool _hasCards;
     private int _tickCount;
+    private bool _suspendedForGame;
     private int _scrollOffset;
 
     public StageStripWindow(IWindowStripSource source) : base(SurfaceKind.Transparent, noActivate: true)
@@ -139,6 +140,15 @@ public sealed class StageStripWindow : OverlayWindow
     // ===================== visibility =====================
     private void Tick()
     {
+        // No window of ours over a game, even a see-through one.
+        bool game = GameDetector.IsGameInFront();
+        if (game != _suspendedForGame)
+        {
+            _suspendedForGame = game;
+            if (game) SetShown(false);
+        }
+        if (_suspendedForGame) { _tickCount++; return; }
+
         if (++_tickCount % 8 == 0) _hasCards = _source.GetStripWindows(_screen).Count > 0;
         if (!_hasCards && !_source.AutoShowWhenFree)
         {

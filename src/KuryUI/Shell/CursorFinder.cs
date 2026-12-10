@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using KuryUI.Core;
 using KuryUI.Native;
 
 namespace KuryUI.Shell;
@@ -38,7 +39,7 @@ public sealed class CursorFinder
     private static readonly uint[] SystemCursorIds =
         { 32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650 };
 
-    private const double MaxScale = 3.6;
+    private const double MaxScale = 2.4;   // how many times bigger the pointer grows when shaken
     private const int Pad = 150; // device pixels the overlay extends around the pointer's hot spot
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(12) };
@@ -125,10 +126,23 @@ public sealed class CursorFinder
         }
     }
 
+    private long _gameCheckedAt;
+    private bool _gameInFront;
+
     private void Tick()
     {
         long now = Environment.TickCount64;
         if (!Win32.GetCursorPos(out var p)) return;
+
+        // Not in a game: moving the mouse in its menus looks like a shake, and the big pointer is a window over the game, which knocks it out of
+        // full screen.
+        if (now - _gameCheckedAt > 250) { _gameCheckedAt = now; _gameInFront = GameDetector.IsGameInFront(); }
+        if (_gameInFront)
+        {
+            if (_grown || _shrinking || _realHidden) Shrink(true);
+            _x.Reset(); _y.Reset();
+            return;
+        }
 
         // Dragging (windows, selections) must never count as shaking.
         bool dragging = (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0;

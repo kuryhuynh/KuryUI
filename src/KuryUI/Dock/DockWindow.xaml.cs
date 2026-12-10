@@ -20,7 +20,7 @@ internal enum DockClickAction { Launch, Activate, ShowPreview, Minimize }
 /// <summary>The dock: pinned + running apps, Downloads and Recycle Bin, with magnification and bounce.</summary>
 public partial class DockWindow : OverlayWindow
 {
-    private enum Kind { App, Separator, Downloads, Trash, AllApps }
+    private enum Kind { App, Separator, Downloads, Trash, AllApps, MissionControl }
 
     private sealed class Item
     {
@@ -36,7 +36,9 @@ public partial class DockWindow : OverlayWindow
         public ItemView View;
         public double Size;
         public double Velocity; // for the spring that drives Size
-        public double X;
+        public double X;          // the slot this item belongs in
+        public double ShownX = double.NaN;   // where it is drawn: slides to the slot, or follows the pointer while dragged
+        public double SlideV;     // speed of that slide
         public double Top;
     }
 
@@ -49,6 +51,11 @@ public partial class DockWindow : OverlayWindow
         public Rectangle Line; // separators only
     }
 
+    // Dragging an icon to rearrange: it follows the pointer while the others slide out of its way (like macOS).
+    private string _dragKey;
+    private double _dragGrab, _dragPointerX;
+    private DateTime _slideUntil = DateTime.MinValue;
+
     private const double Pad = 6;
     private const double BottomMargin = 6;
     private const double DotSpace = 5;
@@ -59,7 +66,11 @@ public partial class DockWindow : OverlayWindow
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
     private readonly Forms.Screen _screen;
-    private readonly DockBackdropWindow _backdrop = Backdrop.BlurAvailable ? new DockBackdropWindow() : null;
+    private static double ConfiguredRadius => SettingsStore.Current.DockCornerRadius;
+    // Windows rounds the blur by a fixed 8 DIP and cannot clip it to another shape, so the blur only fits the default plate. Any radius
+    // the user picks gets the same look at every value: the clean tinted plate, drawn by KuryUI, without the blur.
+    private static bool BlurFitsRadius => ConfiguredRadius < 0;
+    private readonly DockBackdropWindow _backdrop = Backdrop.BlurAvailable && BlurFitsRadius ? new DockBackdropWindow() : null;
     private readonly Dictionary<string, ItemView> _views = new();
     private List<Item> _items = new();
     private AppBar _appBar;
@@ -76,6 +87,7 @@ public partial class DockWindow : OverlayWindow
     private DateTime _animateUntil;
     private bool _concealed;
     private bool _fullScreenHidden;
+    private const double RevealBandDip = 8;
     private double _scale = 1;
     private int _winLeftPx, _winTopPx;
     private long _trashCount = -1;
@@ -128,6 +140,11 @@ public partial class DockWindow : OverlayWindow
         _slowTimer.Tick += (_, _) => SlowTick();
         ThemeManager.ThemeChanged += OnThemeChanged;
         L.LanguageChanged += OnLanguageChanged;
+        if (_backdrop == null && Backdrop.BlurAvailable)
+        {
+            // A chosen corner radius: no blur window behind the plate, so the plate is the glass itself (see ThemeManager).
+            Plate.SetResourceReference(Border.BackgroundProperty, "Brush.DockPlateGlass");
+        }
     }
 
     private void OnLanguageChanged() => Dispatcher.BeginInvoke(RebuildItems);
@@ -164,13 +181,18 @@ public partial class DockWindow : OverlayWindow
         WindowTracker.Instance.AppsChanged += RebuildItems;
         RebuildItems();
         ApplyLiquidGlassLook();
+        _edgeTimer.Interval = Efficiency.Interval(Poll.DockEdge);
         _edgeTimer.Start();
         _slowTimer.Start();
         SlowTick();
+        Efficiency.Changed += OnEfficiencyChanged;
     }
+
+    private void OnEfficiencyChanged() => _edgeTimer.Interval = Efficiency.Interval(Poll.DockEdge);
 
     private void OnClosed(object sender, EventArgs e)
     {
+        Efficiency.Changed -= OnEfficiencyChanged;
         WindowTracker.Instance.AppsChanged -= RebuildItems;
         ThemeManager.ThemeChanged -= OnThemeChanged;
         L.LanguageChanged -= OnLanguageChanged;
@@ -182,6 +204,8 @@ public partial class DockWindow : OverlayWindow
         _backdrop?.Close();
     }
 
+    private bool _tilesDark = ThemeManager.IsDark;   // the theme the icon tiles were last drawn for
+
     private void OnThemeChanged() => Dispatcher.BeginInvoke(() =>
     {
         ApplyLiquidGlassLook();
@@ -190,6 +214,18 @@ public partial class DockWindow : OverlayWindow
             v.Dot?.SetResourceReference(Shape.FillProperty, "Brush.DockIndicator");
         }
         Layout(false);
+        // Icon tiles are drawn dark in the dark theme (and light in the light one): redraw them.
+        if (_tilesDark == ThemeManager.IsDark) return;
+        _tilesDark = ThemeManager.IsDark;
+        ShellIcons.InvalidateAll();
+        foreach (var i in _items)
+        {
+            if (i.View?.Image == null) continue;
+            if (i.Kind == Kind.AllApps) i.View.Image.Source = AllAppsPicture();
+            else if (i.Kind == Kind.Trash) LoadIconAsync(i.View.Image, TrashParsingName, useCache: false);
+            else if (i.IconSource != null && i.Kind is Kind.App or Kind.Downloads)
+                LoadIconAsync(i.View.Image, AppCatalog.Instance.IconFor(i.IconSource));
+        }
     });
 
     private void ApplyLiquidGlassLook()
@@ -214,6 +250,40 @@ public partial class DockWindow : OverlayWindow
     }
 
     // ===================== items =====================
+    /// <summary>The Dock's lowest window, so other topmost windows (the close/minimise animation) can sit just below it. Zero when hidden.</summary>
+    public IntPtr ZAnchor()
+    {
+        try
+        {
+            if (_backdrop != null && _backdrop.IsVisible && _backdrop.Handle != IntPtr.Zero) return _backdrop.Handle;
+            if (IsVisible && Handle != IntPtr.Zero) return Handle;
+        }
+        catch { }
+        return IntPtr.Zero;
+    }
+
+    /// <summary>Screen position and visible width (pixels) of a window's Dock icon, for a minimised window to fly into.</summary>
+    public bool TryGetIconCenter(IntPtr hwnd, out System.Windows.Point center, out double iconWidthPx)
+    {
+        center = default;
+        iconWidthPx = 0;
+        try
+        {
+            if (!IsVisible) return false;
+            foreach (var it in _items)
+            {
+                if (it.Running == null || it.View?.Root == null || !it.Running.Windows.Any(w => w.Hwnd == hwnd)) continue;
+                var root = it.View.Root;
+                if (root.ActualWidth <= 0) return false;
+                center = root.PointToScreen(new System.Windows.Point(root.ActualWidth / 2, root.ActualHeight / 2));
+                iconWidthPx = Math.Max(20, it.Size * _scale * 0.72);   // the icon itself, narrower than its slot
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
     public void RebuildItems()
     {
         var apps = WindowTracker.Instance.Apps;
@@ -224,12 +294,14 @@ public partial class DockWindow : OverlayWindow
         {
             var run = apps.FirstOrDefault(a => !used.Contains(a) && WindowTracker.Matches(pin, a));
             if (run != null) used.Add(run);
-            list.Add(new Item { Kind = Kind.App, Key = "pin:" + pin.Target, Name = pin.Name, Pin = pin, Running = run, IconSource = pin.Target,
+            list.Add(new Item { Kind = Kind.App, Key = "pin:" + pin.Target, Name = DisplayName(pin), Pin = pin, Running = run, IconSource = pin.Target,
                 ExePath = run?.ExePath ?? pin.ExePath,
                 Background = run == null && WindowTracker.IsRunningInBackground(pin, _processes) });
         }
         if (S.DockShowAllApps)
             list.Insert(Math.Min(1, list.Count), new Item { Kind = Kind.AllApps, Key = "allapps", Name = L.Pick("All Apps", "Tất cả ứng dụng") });
+        if (S.DockShowMissionControl)
+            list.Insert(Math.Min(S.DockShowAllApps ? 2 : 1, list.Count), new Item { Kind = Kind.MissionControl, Key = "missioncontrol", Name = "Mission Control" });
 
         if (S.DockShowRunningApps)
         {
@@ -283,8 +355,7 @@ public partial class DockWindow : OverlayWindow
         _items.RemoveAt(from);
         _items.Insert(to, cur);
         S.PinnedApps = _items.Where(i => i.Kind == Kind.App && i.Pin != null).Select(i => i.Pin).ToList();
-        Layout(false);
-        StartRendering(0.4);
+        StartRendering(0.8);   // the render loop slides the others into their new places
     }
 
     private ItemView GetView(Item it)
@@ -328,9 +399,16 @@ public partial class DockWindow : OverlayWindow
                     var me = _items.FirstOrDefault(i => i.Key == key);
                     if (me?.Kind != Kind.App || me.Pin == null) { downAt = null; return; } // only pinned apps can be moved
                     dragging = true;
-                    img.Opacity = 0.8;
+                    root.CaptureMouse();
+                    img.Opacity = 0.92;
+                    _dragKey = key;
+                    _dragGrab = pos.X - (me.ShownX is var sx && !double.IsNaN(sx) ? sx : me.X);
+                    ClosePreview();
                 }
-                ReorderPinned(key, pos.X);
+                _dragPointerX = pos.X;
+                var dragged = _items.FirstOrDefault(i => i.Key == key);
+                ReorderPinned(key, pos.X - _dragGrab + (dragged?.Size ?? IconSize) / 2);
+                StartRendering(0.6);
             };
             root.MouseLeftButtonUp += (_, e) =>
             {
@@ -344,7 +422,12 @@ public partial class DockWindow : OverlayWindow
                 e.Handled = true;
                 if (wasDragging)
                 {
+                    dragging = false;
+                    _dragKey = null;   // it settles into its slot
+                    _slideUntil = DateTime.Now.AddMilliseconds(450);
+                    root.ReleaseMouseCapture();
                     SettingsStore.Save(raiseEvent: false);
+                    StartRendering(0.8);
                     return;
                 }
                 if (start == null || Math.Abs(pos.Y - start.Value.Y) < IconSize * 1.6)
@@ -361,6 +444,7 @@ public partial class DockWindow : OverlayWindow
                 img.Opacity = 1;
                 if (wasDragging) SettingsStore.Save(raiseEvent: false);
             };
+            root.LostMouseCapture += (_, _) => { if (dragging) { dragging = false; _dragKey = null; _slideUntil = DateTime.Now.AddMilliseconds(450); img.Opacity = 1; SettingsStore.Save(raiseEvent: false); StartRendering(0.8); } };
             root.MouseLeave += (_, _) => { if (!dragging) img.Opacity = 1; };
             root.MouseRightButtonUp += (_, e) =>
             {
@@ -376,6 +460,7 @@ public partial class DockWindow : OverlayWindow
             };
 
             if (it.Kind == Kind.AllApps) img.Source = AllAppsPicture();
+            else if (it.Kind == Kind.MissionControl) img.Source = AllApps.MissionControlIcon.Create();
             else LoadIconAsync(img, AppCatalog.Instance.IconFor(it.IconSource)); // link-style apps (Steam games) have separate icon files
         }
         _views[it.Key] = v;
@@ -449,36 +534,55 @@ public partial class DockWindow : OverlayWindow
         double b = IconSize, gap = Gap, mag = MagSize;
         const double sepW = 1;
 
-        // Base (unmagnified) layout: used as the stable reference for the magnification curve.
-        double baseTotal = Pad * 2;
-        foreach (var it in _items) baseTotal += (it.Kind == Kind.Separator ? sepW : b) + gap;
-        baseTotal -= gap;
-        double bx = (W - baseTotal) / 2 + Pad;
-        if (_baseCenter.Length < _items.Count) _baseCenter = new double[_items.Count];
-        var baseCenter = _baseCenter;
-        for (int i = 0; i < _items.Count; i++)
+        // Equilibrium macOS-style magnification: solve the expanded icon centers over 3 fast passes
+        // so the icon directly under the pointer always hits 100% peak magnification even near the edges.
+        double GapFor(double size) => gap + Math.Max(0, size - b) * 0.06;
+
+        var targets = new double[_items.Count];
+        var refCenter = new double[_items.Count];
+        for (int i = 0; i < _items.Count; i++) targets[i] = _items[i].Kind == Kind.Separator ? sepW : b;
+
+        const double range = 3.1; // macOS-style wave span in base icon widths
+        int passes = (_mouseInside && mag > b && _dragKey == null) ? 3 : 1;
+        for (int pass = 0; pass < passes; pass++)
         {
-            double w = _items[i].Kind == Kind.Separator ? sepW : b;
-            baseCenter[i] = bx + w / 2;
-            bx += w + gap;
+            double span = Pad * 2;
+            for (int i = 0; i < _items.Count; i++)
+                span += targets[i] + (_items[i].Kind == Kind.Separator ? gap : GapFor(targets[i]));
+            span -= _items[^1].Kind == Kind.Separator ? gap : GapFor(targets[^1]);
+
+            double rx = (W - span) / 2 + Pad;
+            for (int i = 0; i < _items.Count; i++)
+            {
+                double w = targets[i];
+                refCenter[i] = rx + w / 2;
+                rx += w + (_items[i].Kind == Kind.Separator ? gap : GapFor(w));
+            }
+
+            if (!(_mouseInside && mag > b && _dragKey == null)) break;
+            for (int i = 0; i < _items.Count; i++)
+            {
+                if (_items[i].Kind == Kind.Separator) continue;
+                double d = Math.Abs(_mouseX - refCenter[i]) / (b + gap);
+                if (d < range)
+                {
+                    double bell = (Math.Cos(Math.PI * d / range) + 1) * 0.5;
+                    targets[i] = b + (mag - b) * Math.Pow(bell, 1.15);
+                }
+                else targets[i] = b;
+            }
         }
 
         bool settled = true;
-        const double range = 2.8; // in icon widths
+        double smoothTime = _mouseInside ? 0.032 : 0.055; // crisp tracking while hovering, soft settle on leave
         for (int i = 0; i < _items.Count; i++)
         {
             var it = _items[i];
             if (it.Kind == Kind.Separator) continue;
-            double target = b;
-            if (_mouseInside && mag > b)
-            {
-                double d = Math.Abs(_mouseX - baseCenter[i]) / (b + gap);
-                if (d < range) target = b + (mag - b) * (Math.Cos(Math.PI * d / range) + 1) / 2;
-            }
+            double target = targets[i];
             if (animate)
             {
                 // Critically damped spring: starts and stops smoothly (no sudden first-frame jump) yet reacts fast.
-                const double smoothTime = 0.055;
                 double omega = 2 / smoothTime, k = omega * _frameSeconds;
                 double decay = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k);
                 double change = it.Size - target;
@@ -493,8 +597,8 @@ public partial class DockWindow : OverlayWindow
         }
 
         double total = Pad * 2;
-        foreach (var it in _items) total += (it.Kind == Kind.Separator ? sepW : it.Size) + gap;
-        total -= gap;
+        foreach (var it in _items) total += (it.Kind == Kind.Separator ? sepW + gap : it.Size + GapFor(it.Size));
+        total -= _items[^1].Kind == Kind.Separator ? gap : GapFor(_items[^1].Size);
         double x0 = (W - total) / 2; // not rounded: rounding makes the whole row step sideways while icons grow
         double plateBottom = H - BottomMargin;
         double plateTop = plateBottom - PlateHeight;
@@ -505,9 +609,11 @@ public partial class DockWindow : OverlayWindow
         Plate.Height = PlateHeight;
         // With real blur the radius must match what DWM can clip (see DockBackdropWindow);
         // the see-through fallback is drawn entirely by WPF and can be rounder.
-        var plateRadius = _backdrop != null ? DockBackdropWindow.PlateRadius : Math.Min(18, PlateHeight * 0.3);
-        Plate.CornerRadius = new CornerRadius(plateRadius);
-        PlateGloss.CornerRadius = new CornerRadius(plateRadius, plateRadius, 0, 0);
+        double radius = ConfiguredRadius < 0
+            ? (_backdrop != null ? DockBackdropWindow.PlateRadius : Math.Min(18, PlateHeight * 0.3))
+            : Math.Min(ConfiguredRadius, PlateHeight / 2);   // never more than a capsule
+        Plate.CornerRadius = new CornerRadius(radius);
+        PlateGloss.CornerRadius = new CornerRadius(radius, radius, 0, 0);
         PlateGloss.Height = Math.Max(14, PlateHeight * 0.45);
 
         double zoneTop = plateBottom - (mag + Pad * 2 + DotSpace) - 8;
@@ -516,6 +622,7 @@ public partial class DockWindow : OverlayWindow
         HoverZone.Width = total + 48;
         HoverZone.Height = H - zoneTop;
 
+        bool slideReorder = _dragKey != null || DateTime.Now < _slideUntil;
         double x = x0 + Pad;
         Item hovered = null;
         foreach (var it in _items)
@@ -530,17 +637,44 @@ public partial class DockWindow : OverlayWindow
                 continue;
             }
             double s = it.Size;
+            double itemGap = GapFor(s);
             it.X = x;
             it.Top = plateBottom - Pad - DotSpace - s;
             var v = it.View;
             v.Root.Width = s;
             v.Root.Height = s;
-            Canvas.SetLeft(v.Root, x);
-            Canvas.SetTop(v.Root, it.Top);
-            Canvas.SetLeft(v.Dot, x + s / 2 - 1.5);
+
+            // Lock directly to slot during magnification (zero lag/overlap like macOS); slide with spring only during drag-reorder.
+            double shownX = x;
+            bool isDragged = _dragKey != null && _dragKey == it.Key;
+            if (isDragged)
+            {
+                shownX = Math.Clamp(_dragPointerX - _dragGrab, x0 + Pad, Math.Max(x0 + Pad, x0 + total - Pad - s));
+                it.ShownX = shownX;
+                it.SlideV = 0;
+                settled = false;
+            }
+            else if (!slideReorder || double.IsNaN(it.ShownX) || !animate) { it.ShownX = shownX = x; it.SlideV = 0; }
+            else
+            {
+                const double slideTime = 0.085;
+                double omega = 2 / slideTime, k = omega * _frameSeconds;
+                double decay = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k);
+                double change = it.ShownX - x;
+                double temp = (it.SlideV + omega * change) * _frameSeconds;
+                it.SlideV = (it.SlideV - omega * temp) * decay;
+                double next = x + (change + temp) * decay;
+                if (Math.Abs(x - next) < 0.2 && Math.Abs(it.SlideV) < 1) { next = x; it.SlideV = 0; }
+                else settled = false;
+                it.ShownX = shownX = next;
+            }
+            Panel.SetZIndex(v.Root, isDragged ? 500 : (int)Math.Round(s));
+            Canvas.SetLeft(v.Root, shownX);
+            Canvas.SetTop(v.Root, isDragged ? it.Top - 8 : it.Top);
+            Canvas.SetLeft(v.Dot, shownX + s / 2 - 1.5);
             Canvas.SetTop(v.Dot, plateBottom - Pad - 1);
-            if (_mouseInside && _mouseX >= x - gap / 2 && _mouseX < x + s + gap / 2) hovered = it;
-            x += s + gap;
+            if (_dragKey == null && _mouseInside && _mouseX >= x - itemGap / 2 && _mouseX < x + s + itemGap / 2) hovered = it;
+            x += s + itemGap;
         }
 
         UpdateTooltip(hovered);
@@ -570,7 +704,7 @@ public partial class DockWindow : OverlayWindow
             NameTip.Visibility = Visibility.Collapsed;
             return;
         }
-        NameTipText.Text = hovered.Name;
+        NameTipText.Text = hovered.Kind is Kind.AllApps or Kind.MissionControl or Kind.Downloads or Kind.Trash ? Loc.T(hovered.Name) : hovered.Name;
         if (_dropHot != null && _dropHot == hovered) UpdateTooltipFor(hovered); // "Move to Recycle Bin" etc.
         NameTip.Visibility = Visibility.Visible;
         NameTip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -670,11 +804,13 @@ public partial class DockWindow : OverlayWindow
 
     private void EdgeTick()
     {
+        CheckFullScreen();
         PreviewTick();
         if (!S.DockAutoHide || _fullScreenHidden) return;
         Win32.GetCursorPos(out var p);
         bool onScreen = p.X >= _screen.Bounds.Left && p.X < _screen.Bounds.Right;
-        bool atEdge = onScreen && p.Y >= _screen.Bounds.Bottom - 2;
+        // 8 DIP, not 2 px: a window's resize border (4-8 px) covers the last pixels of the screen, so the pointer rarely lands on them.
+        bool atEdge = onScreen && p.Y >= _screen.Bounds.Bottom - Math.Max(2, (int)Math.Round(RevealBandDip * _scale));
         int plateTopPx = _winTopPx + (int)((WindowHeightDip - BottomMargin - PlateHeight - 20) * _scale);
 
         // Nothing to make room for (empty desktop, everything minimized): keep the Dock showing.
@@ -684,7 +820,7 @@ public partial class DockWindow : OverlayWindow
             return;
         }
 
-        if (_concealed && atEdge) SetConcealed(false);
+        if (_concealed && atEdge) { KeepOnTop(); SetConcealed(false); }
         else if (!_concealed && !_mouseInside && !_menuOpen && _preview == null &&
                  (DateTime.Now - _lastInside).TotalMilliseconds > 700 && (p.Y < plateTopPx || !onScreen))
             SetConcealed(true);
@@ -742,18 +878,43 @@ public partial class DockWindow : OverlayWindow
         });
     }
 
-    private void SlowTick()
+    /// <summary>Hides the Dock while a full-screen app or game is in front. Checked every 100 ms: a window left over a game for a moment can knock it out.</summary>
+    private DateTime _lastFullScreen = DateTime.MinValue;
+
+    private void CheckFullScreen()
     {
-        if (_slowTicks++ % 3 == 0) ScanBackgroundApps();
-        // Full-screen apps (videos, games, presentations) hide the dock.
         var mon = new Win32.RECT(_screen.Bounds.Left, _screen.Bounds.Top, _screen.Bounds.Right, _screen.Bounds.Bottom);
         bool full = WindowTracker.Instance.IsFullScreenOn(mon);
+        if (full) { _lastFullScreen = DateTime.Now; _appBar?.Suspend(); }
+        // Hide at once; come back only after a calm moment (focus flickers around game launches).
+        if (!full && _fullScreenHidden && (DateTime.Now - _lastFullScreen).TotalMilliseconds < 700) return;
+        if (!full) _appBar?.Resume();
         if (full != _fullScreenHidden)
         {
             _fullScreenHidden = full;
             if (full) { Hide(); if (_backdrop != null) _backdrop.Visibility = Visibility.Hidden; }
             else { Show(); Layout(false); }
         }
+    }
+
+    /// <summary>
+    /// The Dock is a topmost window, but a normal window (a maximised browser, say) can still end up above it, and then the Dock slides up
+    /// behind that window and never shows. Putting it on top again is what a switch of virtual desktop does by accident. Only done when a
+    /// visible window that is not topmost really is above the Dock, so it never reshuffles the other topmost surfaces of KuryUI.
+    /// </summary>
+    private void KeepOnTop()
+    {
+        if (!IsVisible || _fullScreenHidden) return;
+        // The blur window first, then the Dock: each goes just above the normal windows and no higher (see OverlayWindow.RaiseIfCovered).
+        _backdrop?.RaiseIfCovered();
+        RaiseIfCovered();
+    }
+
+    private void SlowTick()
+    {
+        if (_slowTicks++ % 3 == 0) ScanBackgroundApps();
+        CheckFullScreen();
+        KeepOnTop();
 
         // Recycle Bin: switch between empty/full icons.
         var info = new Win32.SHQUERYRBINFO { cbSize = Marshal.SizeOf<Win32.SHQUERYRBINFO>() };
@@ -771,6 +932,10 @@ public partial class DockWindow : OverlayWindow
     }
 
     // ===================== actions =====================
+    /// <summary>The File Explorer icon is Finder while Win+E opens Finder (Settings → General).</summary>
+    private static string DisplayName(PinnedApp pin) =>
+        SettingsStore.Current.FinderOnWinE && pin.Target != null && string.Equals(System.IO.Path.GetFileName(pin.Target), "explorer.exe", StringComparison.OrdinalIgnoreCase)
+            ? "Finder" : pin.Name;
     internal static DockClickAction DecideClick(int liveWindowCount, bool isActuallyForeground, bool hasBackgroundTarget)
     {
         if (liveWindowCount <= 0) return DockClickAction.Launch;
@@ -794,8 +959,16 @@ public partial class DockWindow : OverlayWindow
         switch (it.Kind)
         {
             case Kind.Downloads: ToggleDownloadsStack(it); return;
-            case Kind.Trash: Launch.Open("shell:RecycleBinFolder"); return;
+            case Kind.Trash: KuryUI.Finder.FinderWindow.OpenTrash(); return;
             case Kind.AllApps: App.Instance.ToggleAllApps(); return;
+            case Kind.MissionControl: Shell.Features.MissionControl(); return;
+        }
+
+        // The File Explorer icon opens Finder while Win+E does (Settings → General).
+        if (SettingsStore.Current.FinderOnWinE && it.Pin?.Target is { } pinTarget && string.Equals(System.IO.Path.GetFileName(pinTarget), "explorer.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            KuryUI.Finder.FinderWindow.DockClick();
+            return;
         }
 
         var run = it.Running;
@@ -826,7 +999,7 @@ public partial class DockWindow : OverlayWindow
                 ShowPreview(it);
                 return;
             case DockClickAction.Minimize:
-                WindowTracker.Minimize(live[0].Hwnd);
+                KuryUI.WindowControls.WindowAnimator.Minimize(live[0].Hwnd);
                 return;
             default:
                 LaunchNew(it);
@@ -844,6 +1017,9 @@ public partial class DockWindow : OverlayWindow
             return;
         }
         if (target == null) return;
+        // An app that closed to the tray is still running with no window to show: click its tray icon instead of starting it again.
+        string exe = it.Pin?.ExePath ?? AppCatalog.ResolveAppsFolderPath(target);
+        if (exe != null && TrayActivator.RestoreOrFallback(exe, () => Launch.Open(target))) { Bounce(it); return; }
         Launch.Open(target);
         Bounce(it);
     }
@@ -886,7 +1062,7 @@ public partial class DockWindow : OverlayWindow
         switch (it.Kind)
         {
             case Kind.Trash:
-                Add(L.Pick("Open", "Mở"), () => Launch.Open("shell:RecycleBinFolder"));
+                Add(L.Pick("Open", "Mở"), () => KuryUI.Finder.FinderWindow.OpenTrash());
                 m.Items.Add(new Separator());
                 Add(L.Pick("Empty Recycle Bin", "Dọn sạch Thùng rác"), () =>
                 {
@@ -904,8 +1080,14 @@ public partial class DockWindow : OverlayWindow
                 IconStyles.AddMenuItems(m.Items, L.Pick("All Apps", "Tất cả ứng dụng"), null, IconStyles.AllAppsKey);
                 break;
 
+            case Kind.MissionControl:
+                Add("Open", () => Shell.Features.MissionControl());
+                m.Items.Add(new Separator());
+                Add("Remove from Dock", () => { S.DockShowMissionControl = false; SettingsStore.Save(); });
+                break;
+
             case Kind.Downloads:
-                Add(L.Pick("Open", "Mở"), () => Launch.Open(DownloadsPath));
+                Add(L.Pick("Open", "Mở"), () => KuryUI.Finder.FinderWindow.OpenFolder(DownloadsPath));
                 foreach (var f in RecentDownloads())
                 {
                     if (m.Items.Count == 1) m.Items.Add(new Separator());
@@ -926,8 +1108,8 @@ public partial class DockWindow : OverlayWindow
                         if (title.Length > 60) title = title[..57] + "…";
                         var mi = Add(title, () =>
                         {
-                            if (Win32.IsIconic(hwnd)) Win32.ShowWindowAsync(hwnd, Win32.SW_RESTORE);
-                            Win32.ActivateWindow(hwnd);
+                            if (Win32.IsIconic(hwnd)) KuryUI.WindowControls.WindowAnimator.Restore(hwnd, activate: true);
+                            else Win32.ActivateWindow(hwnd);
                         });
                         if (hwnd == WindowTracker.Instance.ForegroundWindow) mi.IsChecked = true;
                     }
@@ -936,8 +1118,7 @@ public partial class DockWindow : OverlayWindow
                         m.Items.Add(new Separator());
                         Add(L.Pick("Show All Windows", "Hiện tất cả cửa sổ"), () =>
                         {
-                            foreach (var w in run.Windows.Where(w => w.Minimized)) Win32.ShowWindowAsync(w.Hwnd, Win32.SW_RESTORE);
-                            WindowTracker.ActivateApp(run);
+                            KuryUI.WindowControls.WindowAnimator.ShowApp(run);
                         });
                         break;
                     }
@@ -960,10 +1141,14 @@ public partial class DockWindow : OverlayWindow
                 if (it.IconSource != null) IconStyles.AddMenuItems(m.Items, it.Name, exe, AppCatalog.Instance.IconFor(it.IconSource));
                 m.Items.Add(new Separator());
                 Add(run != null ? L.Pick("New Window", "Cửa sổ mới") : L.Pick("Open", "Mở"), () => LaunchNew(it));
+                string adminExe = Launch.AdminExe(exe);
+                if (adminExe != null) Add(L.Pick("Run as Administrator", "Chạy với quyền quản trị"), () => Launch.RunAsAdmin(adminExe));
                 if (run != null)
-                    Add(L.Pick("Hide", "Ẩn"), () => { foreach (var w in run.Windows) WindowTracker.Minimize(w.Hwnd); });
+                    Add(L.Pick("Hide", "Ẩn"), () => { foreach (var w in run.Windows) KuryUI.WindowControls.WindowAnimator.Minimize(w.Hwnd); });
                 if (CanQuitItem(run != null, it.Background))
                     Add(L.Pick("Quit", "Thoát"), () => _ = QuitItemAsync(it, run));
+                if (run != null)
+                    Add(L.Pick("Force Quit", "Buộc thoát"), () => WindowTracker.ForceQuitApp(run));
                 break;
         }
 
@@ -1050,4 +1235,5 @@ internal sealed class DockBackdropWindow : OverlayWindow
 
     public const double PlateRadius = 14;
     public const double Inset = 2;
+
 }

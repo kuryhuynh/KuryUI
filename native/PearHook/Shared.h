@@ -1,0 +1,33 @@
+// What KuryUI and the hook DLL agree on. KuryUI.exe (C#) mirrors PearBlock in WindowHookInjector.cs: keep them in step.
+#pragma once
+#include <windows.h>
+
+// A small block of settings that KuryUI publishes as a named file mapping. The DLL (inside other apps) only reads it.
+#define PEAR_BLOCK_NAME   L"Local\\KuryUI.WindowControls.v2"
+// Posted to a hooked thread (PostThreadMessage) to make the DLL look at the block again: attach to new windows,
+// or let go of everything when the feature was switched off.
+#define PEAR_REFRESH_MSG  L"KuryUI.WindowControls.Refresh"
+// Set on every window that already has our buttons. KuryUI's own overlay hides itself for such a window.
+#define PEAR_LIGHTS_PROP  L"KuryUI.Lights"
+// Posted by the DLL's own watchdog to a window when KuryUI is gone: the window takes its buttons away on its own thread.
+// (An old copy of the DLL stays in an app after KuryUI is updated, and nothing else would ever remove its buttons.)
+#define PEAR_DETACH_MSG   L"KuryUI.WindowControls.Detach"
+// Posted by the DLL to KuryUI's UI thread (PearBlock::animThread) when a close or minimise button is pressed: wParam = the window,
+// lParam = 0 close / 1 minimise. KuryUI animates, then acts. If the post fails (KuryUI not running) the DLL acts directly.
+#define PEAR_ANIMATE_MSG  L"KuryUI.WindowControls.Animate"
+// Title of every strip window. KuryUI closes strips with another title: they belong to an older copy of the DLL that is still loaded
+// in an app (a loaded DLL cannot be replaced) and that would keep the app on the old behaviour. Change it when behaviour changes.
+#define PEAR_OVERLAY_TITLE L"KuryUI Window Buttons v19"
+
+#define PEAR_BLOCK_VERSION 2
+
+struct PearBlock
+{
+    DWORD   size;        // sizeof(PearBlock); a different size means a different version, so the DLL stays out
+    DWORD   version;
+    LONG    enabled;     // 0 = off: every overlay lets go
+    LONG    position;    // 0 = fixed left; 1 = fixed right; 2 = follow the window's caption buttons
+    DWORD   ownerPid;    // KuryUI's process: when it is gone the overlays hide themselves
+    wchar_t excluded[512]; // ";name.exe;other.exe;" in lower case: apps the user wants left alone
+    DWORD   animThread;  // KuryUI's UI thread, receiver of PEAR_ANIMATE_MSG. 0 = no animation: the DLL acts itself
+};

@@ -46,9 +46,29 @@ public sealed class AppBar : IDisposable
         Register();
     }
 
+    private bool _suspended;
+
+    /// <summary>
+    /// Releases the reserved screen space (the usable desktop becomes the whole display) until <see cref="Resume"/>. A game that sees a desktop
+    /// a bar's height short can fail to enter full screen.
+    /// </summary>
+    public void Suspend()
+    {
+        if (_suspended) return;
+        _suspended = true;
+        Unregister();
+    }
+
+    public void Resume()
+    {
+        if (!_suspended) return;
+        _suspended = false;
+        Register();
+    }
+
     private void Register()
     {
-        if (ReserveSpace && !_registered)
+        if (ReserveSpace && !_registered && !_suspended)
         {
             var abd = NewData();
             abd.uCallbackMessage = _callbackMsg;

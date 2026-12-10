@@ -31,6 +31,8 @@ public sealed class OnboardingWindow : OverlayWindow
     private readonly ScaleTransform _cardScale = new(0.94, 0.94);
     private int _index = -1;
     private bool _finishing;
+    private TextBlock _hint;
+    private readonly string _startLanguage = Loc.Current;
     private readonly StackPanel _center = new() { VerticalAlignment = VerticalAlignment.Center };
 
 
@@ -93,7 +95,8 @@ public sealed class OnboardingWindow : OverlayWindow
         S.OnboardingDone = true;
         SettingsStore.Save(raiseEvent: false);
         var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(240)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
-        fade.Completed += (_, _) => Close();
+        // The menu bar, Dock and the rest were built in the language KuryUI started with: restart so they all use the new one.
+        fade.Completed += (_, _) => { Close(); if (Loc.Current != _startLanguage) App.Instance.Restart(); };
         BeginAnimation(OpacityProperty, fade);
     }
 
@@ -127,10 +130,10 @@ public sealed class OnboardingWindow : OverlayWindow
         _back.HorizontalAlignment = HorizontalAlignment.Left;
         _next.HorizontalAlignment = HorizontalAlignment.Right;
         _next.MinWidth = 130;
-        var hint = new TextBlock { Text = L.Pick("\u2190 \u2192 to move", "\u2190 \u2192 để chuyển trang"), FontSize = 11, Opacity = 0.42, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 7, 0, 0) };
-        hint.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
+        _hint = new TextBlock { Text = L.Pick("\u2190 \u2192 to move", "\u2190 \u2192 để chuyển trang"), FontSize = 11, Opacity = 0.42, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 7, 0, 0) };
+        _hint.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
         _center.Children.Add(_dots);
-        _center.Children.Add(hint);
+        _center.Children.Add(_hint);
         Grid.SetColumn(_center, 1);
         Grid.SetColumn(_next, 2);
         footer.Children.Add(_back);
@@ -197,6 +200,7 @@ public sealed class OnboardingWindow : OverlayWindow
     {
         _index = index;
         var page = _pages[index]();
+        Loc.TranslateTree(page);
         var move = new TranslateTransform(direction * 40, 0);
         page.RenderTransform = move;
         page.Opacity = 0;
@@ -258,6 +262,8 @@ public sealed class OnboardingWindow : OverlayWindow
     // ===================== pages =====================
     private void BuildPages()
     {
+        _pages.Add(LanguagePage);
+
         _pages.Add(() => Page(Hero("pear"),
             L.Pick("Welcome to KuryUI", "Chào mừng đến với KuryUI"),
             L.Pick(
@@ -405,6 +411,9 @@ public sealed class OnboardingWindow : OverlayWindow
             case "wallpaper": // a picture: sun and hills
                 outline = Group(RR(6, 8, 36, 30, 4.5), Dot(32, 17.5, 3.4), Seg(8, 35, 19, 23), Seg(19, 23, 27, 31), Seg(27, 31, 32, 26.5), Seg(32, 26.5, 40, 35));
                 break;
+            case "language":
+                outline = Group(Dot(24, 24, 16), new EllipseGeometry(new Point(24, 24), 7, 16), Seg(8, 24, 40, 24), Seg(24, 8, 24, 40));
+                break;
             case "check":
                 outline = Group(Dot(24, 24, 17), Seg(15.5, 24.5, 21.5, 30.5), Seg(21.5, 30.5, 33, 18));
                 break;
@@ -508,6 +517,46 @@ public sealed class OnboardingWindow : OverlayWindow
         var chip = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 10, 18, 10), Child = row };
         chip.SetResourceReference(Border.BackgroundProperty, "Brush.Field");
         return chip;
+    }
+
+    // ===================== language (first step) =====================
+    private UIElement LanguagePage()
+    {
+        var s = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(54, 22, 54, 0), Width = 560 };
+        var hero = Hero("language");
+        hero.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        s.Children.Add(new Grid { Children = { hero }, HorizontalAlignment = HorizontalAlignment.Center });
+
+        var t = new TextBlock { Text = Loc.T("Choose your language"), FontSize = 29, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 24, 0, 0) };
+        t.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Display");
+        t.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
+        s.Children.Add(t);
+
+        var sub = new TextBlock { Text = Loc.T("KuryUI will use it for its menus, windows and settings."), FontSize = 14, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 8, 0, 16) };
+        sub.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
+        s.Children.Add(sub);
+
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 };
+        foreach (var (code, name, _) in Loc.Languages)
+        {
+            bool on = code == Loc.Current;
+            var text = new TextBlock { Text = name, FontSize = 14, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            var pill = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 8, 10, 9), Margin = new Thickness(3), Cursor = Cursors.Hand, Child = text, Tag = "nodrag" };
+            if (on) { pill.SetResourceReference(Border.BackgroundProperty, "Brush.Accent"); text.SetResourceReference(TextBlock.ForegroundProperty, "Brush.AccentText"); }
+            else { pill.SetResourceReference(Border.BackgroundProperty, "Brush.Field"); text.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text"); }
+            string c = code;
+            pill.MouseLeftButtonUp += (_, _) =>
+            {
+                if (c == Loc.Current) return;
+                S.Language = c;
+                SettingsStore.Save();
+                L.Apply();
+                Go(_index, 0);
+            };
+            grid.Children.Add(pill);
+        }
+        s.Children.Add(grid);
+        return s;
     }
 
     // ===================== "Make it yours" =====================
@@ -626,7 +675,7 @@ public sealed class OnboardingWindow : OverlayWindow
         foreach (var (value, label) in options)
         {
             var t = new TextBlock { Text = label, FontSize = 13, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Center };
-            var pill = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6, 12, 7), MinWidth = 62, Child = t, Cursor = Cursors.Hand, Background = Brushes.Transparent };
+            var pill = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6, 12, 7), MinWidth = 62, Child = t, Cursor = Cursors.Hand, Background = Brushes.Transparent, Tag = "nodrag" };
             string v = value;
             pill.MouseLeftButtonUp += (_, _) => { set(v); Refresh(); };
             buttons.Add((pill, t, v));
@@ -656,7 +705,7 @@ public sealed class OnboardingWindow : OverlayWindow
             var dot = new Ellipse { Width = 22, Height = 22, Fill = new SolidColorBrush(color) };
             var ring = new Ellipse { Width = 30, Height = 30, Fill = Brushes.Transparent, StrokeThickness = 0 };
             ring.SetResourceReference(Shape.StrokeProperty, "Brush.Text");
-            var g = new Grid { Width = 30, Height = 30, Margin = new Thickness(1, 0, 1, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = L.AccentLabel(name) };
+            var g = new Grid { Width = 30, Height = 30, Margin = new Thickness(1, 0, 1, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = L.AccentLabel(name), Tag = "nodrag" };
             g.Children.Add(ring);
             g.Children.Add(dot);
             string n = name;

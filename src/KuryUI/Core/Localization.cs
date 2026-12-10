@@ -26,6 +26,7 @@ public static class L
 
     public static void Apply()
     {
+        Loc.Set(IsVi ? "vi" : "en");
         var r = Application.Current?.Resources;
         if (r != null)
         {
@@ -259,6 +260,19 @@ public static class L
         ["NavPerformance"] = ("Performance", "Hiệu năng"),
         ["NavSupport"] = ("Support", "Hỗ trợ"),
         ["NavAbout"] = ("About", "Thông tin"),
+        ["NavGeneralDesc"] = ("Start-up, language, look and the Mac features", "Khởi động, ngôn ngữ, giao diện và các tính năng kiểu Mac"),
+        ["NavMenuBarDesc"] = ("The bar at the top: items, clock and auto-hide", "Thanh trên cùng: biểu tượng, đồng hồ và tự ẩn"),
+        ["NavDockDesc"] = ("Size, magnification, pinned apps and icons", "Kích thước, phóng to, ứng dụng ghim và biểu tượng"),
+        ["NavDesktopDesc"] = ("Widgets, Shelf, Stage Manager and hot corners", "Widget, Shelf, Stage Manager và góc nóng"),
+        ["NavWallpaperDesc"] = ("Pick a picture for the desktop", "Chọn hình nền cho màn hình"),
+        ["NavLauncherDesc"] = ("The search box and All Apps", "Ô tìm kiếm và Tất cả ứng dụng"),
+        ["NavShortcutsDesc"] = ("Keyboard shortcuts for KuryUI and the Terminal", "Phím tắt cho KuryUI và Terminal"),
+        ["NavPerformanceDesc"] = ("Background services and Windows clean-up", "Dịch vụ chạy nền và dọn dẹp Windows"),
+        ["NavSupportDesc"] = ("Help the project", "Ủng hộ dự án"),
+        ["NavAboutDesc"] = ("Version, updates and more apps", "Phiên bản, cập nhật và ứng dụng khác"),
+        ["SettingsSearch"] = ("Search settings", "Tìm cài đặt"),
+        ["SettingsSearchClear"] = ("Clear search", "Xóa tìm kiếm"),
+        ["SettingsSearchNone"] = ("No settings match.", "Không có cài đặt nào khớp."),
 
         // Settings General
         ["GeneralTitle"] = ("General", "Cài đặt chung"),

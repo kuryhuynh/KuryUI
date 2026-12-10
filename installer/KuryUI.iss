@@ -4,6 +4,10 @@
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
+#ifndef AppVersionNumeric
+  ; The numeric part only (1.6.7 for 1.6.7-rc1): Windows file versions cannot carry a suffix.
+  #define AppVersionNumeric AppVersion
+#endif
 #ifndef SourceDir
   #define SourceDir "..\dist\publish"
 #endif
@@ -14,7 +18,7 @@ AppName=KuryUI
 AppVersion={#AppVersion}
 AppVerName=KuryUI {#AppVersion}
 AppPublisher=Guru Swarupa
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#AppVersionNumeric}
 VersionInfoCompany=Guru Swarupa
 VersionInfoDescription=KuryUI Setup
 VersionInfoProductName=KuryUI

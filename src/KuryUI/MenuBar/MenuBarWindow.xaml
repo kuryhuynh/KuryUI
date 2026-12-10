@@ -34,12 +34,17 @@
         </StackPanel>
 
         <!-- ============ Right: status items + clock ============ -->
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,8,0">
+        <StackPanel x:Name="RightPanel" Grid.Column="1" Orientation="Horizontal" Margin="0,0,8,0">
             <Button x:Name="BackgroundButton" Style="{StaticResource BarButton}" Click="Background_Click" ToolTip="{DynamicResource Str.MB_BackgroundApps}">
-                <TextBlock Style="{StaticResource Icon}" Text="&#xE70E;" FontSize="14"/>
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE70E;" FontSize="14" RenderTransformOrigin="0.5,0.5">
+                    <TextBlock.RenderTransform><RotateTransform x:Name="BackgroundArrowRotate" Angle="0"/></TextBlock.RenderTransform>
+                </TextBlock>
             </Button>
             <Button x:Name="ClipboardButton" Style="{StaticResource BarButton}" Click="Clipboard_Click" ToolTip="{DynamicResource Str.MB_ClipboardHistory}">
                 <TextBlock Style="{StaticResource Icon}" Text="&#xE77F;" FontSize="14"/>
+            </Button>
+            <Button x:Name="InputButton" Style="{StaticResource BarButton}" Visibility="Collapsed" Click="Input_Click" ToolTip="Input method">
+                <TextBlock x:Name="InputText" FontSize="12.5" FontWeight="SemiBold" MinWidth="16" TextAlignment="Center" VerticalAlignment="Center"/>
             </Button>
             <Button x:Name="MediaButton" Style="{StaticResource BarButton}" Visibility="Collapsed" Click="Media_Click" MaxWidth="220">
                 <StackPanel Orientation="Horizontal">
@@ -47,13 +52,30 @@
                     <TextBlock x:Name="MediaText" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
+            <Button x:Name="MicButton" Style="{StaticResource BarButton}" Visibility="Collapsed" Click="Mic_Click" ToolTip="Microphone">
+                <TextBlock x:Name="MicGlyph" Style="{StaticResource Icon}" Text="&#xE720;" FontSize="14"/>
+            </Button>
+            <Button x:Name="CameraButton" Style="{StaticResource BarButton}" Visibility="Collapsed" Click="Camera_Click" ToolTip="Camera">
+                <Grid>
+                    <TextBlock x:Name="CameraGlyph" Style="{StaticResource Icon}" Text="&#xE714;" FontSize="14"/>
+                    <!-- a slash across the camera while it is off, like the microphone's -->
+                    <Line x:Name="CameraSlash" X1="1" Y1="1" X2="15" Y2="14" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Stroke="{DynamicResource Brush.Text}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Width="16" Height="15"/>
+                </Grid>
+            </Button>
+            <Button x:Name="DisksButton" Style="{StaticResource BarButton}" Click="Disks_Click" ToolTip="Disks">
+                <TextBlock Style="{StaticResource Icon}" Text="&#xEDA2;" FontSize="14"/>
+            </Button>
+            <Button x:Name="BrightnessButton" Style="{StaticResource BarButton}" Visibility="Collapsed" Click="Brightness_Click" ToolTip="Display brightness">
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE706;" FontSize="15"/>
+            </Button>
             <Button x:Name="BatteryButton" Style="{StaticResource BarButton}" Click="Battery_Click">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="BatteryPercent" FontSize="12" VerticalAlignment="Center" Margin="0,0,5,0"/>
                     <TextBlock x:Name="BatteryGlyph" Style="{StaticResource Icon}" FontSize="16" Text="&#xEBAA;"/>
+                    <TextBlock x:Name="BatteryPercent" FontSize="12" VerticalAlignment="Center" Margin="5,0,0,0"/>
                 </StackPanel>
             </Button>
-            <Button x:Name="WifiButton" Style="{StaticResource BarButton}" Click="Wifi_Click" MouseRightButtonUp="Wifi_RightClick">
+            <Button x:Name="WifiButton" Style="{StaticResource BarButton}" Click="Wifi_Click">
                 <TextBlock x:Name="WifiGlyph" Style="{StaticResource Icon}" Text="&#xE701;" FontSize="15"/>
             </Button>
             <Button x:Name="BluetoothButton" Style="{StaticResource BarButton}" Visibility="Collapsed" Click="Bluetooth_Click" ToolTip="Bluetooth">
@@ -62,10 +84,13 @@
             <Button x:Name="VolumeButton" Style="{StaticResource BarButton}" Click="Volume_Click" MouseWheel="Volume_Wheel">
                 <TextBlock x:Name="VolumeGlyph" Style="{StaticResource Icon}" Text="&#xE995;" FontSize="15"/>
             </Button>
+            <Button x:Name="NotificationsButton" Style="{StaticResource BarButton}" Click="Notifications_Click" ToolTip="Notifications">
+                <TextBlock x:Name="NotificationsGlyph" Style="{StaticResource Icon}" Text="&#xEA8F;" FontSize="14"/>
+            </Button>
             <Button x:Name="SearchButton" Style="{StaticResource BarButton}" Click="Search_Click" ToolTip="{DynamicResource Str.MB_Search}">
                 <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="14"/>
             </Button>
-            <Button x:Name="ControlCenterButton" Style="{StaticResource BarButton}" Click="ControlCenter_Click" ToolTip="{DynamicResource Str.MB_ControlCenter}">
+            <Button x:Name="ControlCenterButton" Style="{StaticResource BarButton}" Click="ControlCenter_Click" ToolTip="{DynamicResource Str.MB_ControlCenter}" Padding="8,0,3,0">
                 <Viewbox Width="15" Height="13">
                     <Canvas Width="16" Height="14">
                         <Rectangle Width="15" Height="5.4" Canvas.Left="0.5" Canvas.Top="0.6" RadiusX="2.7" RadiusY="2.7"
@@ -77,10 +102,13 @@
                     </Canvas>
                 </Viewbox>
             </Button>
-            <Button x:Name="ClockButton" Style="{StaticResource BarButton}" Click="Clock_Click" Padding="8,0,6,0">
-                <TextBlock x:Name="ClockText" FontSize="13" VerticalAlignment="Center"/>
+            <Button x:Name="ClockButton" Style="{StaticResource BarButton}" Click="Clock_Click" Padding="0,0,6,0" Margin="0,3,1,3">
+                <TextBlock x:Name="ClockText" FontSize="13" VerticalAlignment="Center" TextAlignment="Right"/>
             </Button>
         </StackPanel>
+
+        <!-- ============ Middle: the clock moves here while "Show the clock in the middle" is on and fits (PlaceClock) ============ -->
+        <Border x:Name="CenterHost" Grid.ColumnSpan="2" HorizontalAlignment="Center"/>
 
         <!-- hairline at the bottom edge -->
         <Border Grid.ColumnSpan="2" VerticalAlignment="Bottom" Height="1" Background="{DynamicResource Brush.Separator}"

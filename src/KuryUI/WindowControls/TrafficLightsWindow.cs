@@ -13,16 +13,21 @@ namespace KuryUI.WindowControls;
 
 /// <summary>
 /// macOS-style close / minimize / zoom buttons drawn in the title bar of the active window.
-/// Windows apps draw their own title bars, so this is an overlay that follows the window; the
-/// app's own Windows buttons remain at the right.
+/// An overlay for windows that do not have the in-app buttons.
 /// </summary>
 public sealed class TrafficLightsWindow : OverlayWindow
 {
     private const double Dot = 14, Gap = 9, PadX = 12, BarH = 32;
-    private static readonly double W = PadX + Dot * 3 + Gap * 2 + 8;
+    // Each button carries a trailing Gap margin (3 of them), so the strip must be wide enough for all three or the last dot is clipped.
+    private static readonly double W = PadX + (Dot + Gap) * 3 + 4;
 
     private IntPtr _target;
     private readonly List<(Ellipse Circle, Path Glyph, Color Base)> _buttons = new();
+    // The green button's symbol: two triangles pointing out to the corners, and (when the window is maximised) pointing back in.
+    private const string ExpandGlyph = "M3.4,3.4 L7.2,3.4 L3.4,7.2 Z M8.6,8.6 L4.8,8.6 L8.6,4.8 Z";
+    private const string RestoreGlyph = "M5,5 L5,2 L2,5 Z M7,7 L7,10 L10,7 Z";
+    private static readonly Geometry ExpandGeometry = Frozen(ExpandGlyph), RestoreGeometry = Frozen(RestoreGlyph);
+    private Path? _zoomGlyph;
     private bool _hover;
 
     public TrafficLightsWindow()
@@ -39,13 +44,18 @@ public sealed class TrafficLightsWindow : OverlayWindow
             VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent,
         };
         // Glyph geometry is drawn in a 12×12 box.
-        panel.Children.Add(MakeButton(Color.FromRgb(0xFF, 0x5F, 0x57), Color.FromRgb(0x4D, 0x00, 0x00),
-            "M3.6,3.6 L8.4,8.4 M8.4,3.6 L3.6,8.4", false, () => WindowTracker.Close(_target)));
-        panel.Children.Add(MakeButton(Color.FromRgb(0xFE, 0xBC, 0x2E), Color.FromRgb(0x99, 0x57, 0x00),
-            "M3,6 L9,6", false, () => WindowTracker.Minimize(_target)));
-        panel.Children.Add(MakeButton(Color.FromRgb(0x28, 0xC8, 0x40), Color.FromRgb(0x00, 0x65, 0x00),
-            "M3.4,3.4 L7.2,3.4 L3.4,7.2 Z M8.6,8.6 L4.8,8.6 L8.6,4.8 Z", true, () => WindowTracker.ToggleZoom(_target)));
+        _close = MakeButton(Color.FromRgb(0xFF, 0x5F, 0x57), Color.FromRgb(0x4D, 0x00, 0x00),
+            "M3.6,3.6 L8.4,8.4 M8.4,3.6 L3.6,8.4", false, () => WindowAnimator.Close(_target));
+        _min = MakeButton(Color.FromRgb(0xFE, 0xBC, 0x2E), Color.FromRgb(0x99, 0x57, 0x00),
+            "M3,6 L9,6", false, () => WindowAnimator.Minimize(_target));
+        _zoom = MakeButton(Color.FromRgb(0x28, 0xC8, 0x40), Color.FromRgb(0x00, 0x65, 0x00),
+            ExpandGlyph, true, () => WindowTracker.ToggleZoom(_target));
+        _zoomGlyph = _buttons[^1].Glyph;   // the green button was added last
+        panel.Children.Add(_close);
+        panel.Children.Add(_min);
+        panel.Children.Add(_zoom);
         Content = panel;
+        _panel = panel;
 
         // macOS shows the symbols on all three buttons while hovering the group.
         panel.MouseEnter += (_, _) => { _hover = true; Refresh(); };
@@ -55,6 +65,7 @@ public sealed class TrafficLightsWindow : OverlayWindow
         {
             WindowTracker.Instance.ForegroundChanged += Follow;
             WindowTracker.Instance.ForegroundMoved += OnMoved;
+            _handoff.Start();
             Follow();
         };
         Closed += (_, _) =>
@@ -63,24 +74,47 @@ public sealed class TrafficLightsWindow : OverlayWindow
             WindowTracker.Instance.ForegroundMoved -= OnMoved;
             _cover?.Close();
             _resample.Stop();
+            _handoff.Stop();
         };
         _resample.Tick += (_, _) => { _resample.Stop(); Follow(); };
+        // A window can get its buttons from inside its app (WindowHookInjector) a moment after this overlay has already appeared for it,
+        // for example a Store window that has just opened. Nothing tells us, so look now and then, and step aside.
+        _handoff.Tick += (_, _) => { if (IsVisible && WindowHookInjector.IsHandledByHook(_target)) Follow(); };
     }
 
     private CaptionCoverWindow _cover;
+    private StackPanel _panel;
+    private FrameworkElement _close, _min, _zoom;
+
+    private enum Layout { Left, Right }
+    private Layout _layout = Layout.Left;
+
+    /// <summary>
+    /// Left: red, yellow, green like macOS. Right: green, yellow, red, so close is in the corner where the Windows close button was.
+    /// </summary>
+    private void ApplyLayout(Layout l)
+    {
+        if (_panel == null || l == _layout) return;
+        _layout = l;
+        _panel.Children.Clear();
+        var order = l switch
+        {
+            Layout.Left => new[] { _close, _min, _zoom },
+            _ => new[] { _zoom, _min, _close },
+        };
+        foreach (var b in order) { b.Margin = new Thickness(0, 0, Gap, 0); _panel.Children.Add(b); }
+        _panel.Margin = new Thickness(PadX, 0, 0, 0);
+    }
+
     private IntPtr _sampledFor;
     // Title bars fade to their active color; sample again once that settles.
     private readonly System.Windows.Threading.DispatcherTimer _resample = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private readonly System.Windows.Threading.DispatcherTimer _handoff = new() { Interval = TimeSpan.FromMilliseconds(300) };
 
-    private void UpdateCover(Win32.RECT r, double s, bool show)
+    private void HideOverlays()
     {
-        if (!show || !SettingsStore.Current.HideWindowsCaptionButtons)
-        {
-            if (_cover?.IsVisible == true) _cover.Hide();
-            return;
-        }
-        _cover ??= new CaptionCoverWindow();
-        _cover.Cover(r, s);
+        if (IsVisible) Hide();
+        if (_cover?.IsVisible == true) _cover.Hide();
     }
 
     private FrameworkElement MakeButton(Color fill, Color glyphColor, string glyph, bool filled, Action action)
@@ -110,6 +144,13 @@ public sealed class TrafficLightsWindow : OverlayWindow
         return g;
     }
 
+    private static Geometry Frozen(string data)
+    {
+        var g = Geometry.Parse(data);
+        g.Freeze();
+        return g;
+    }
+
     private static Color Darken(Color c, double k) => Color.FromRgb((byte)(c.R * k), (byte)(c.G * k), (byte)(c.B * k));
 
     private void Refresh()
@@ -119,35 +160,105 @@ public sealed class TrafficLightsWindow : OverlayWindow
 
     private void OnMoved(IntPtr hwnd) => Follow();
 
-    private void Follow()
+    internal void Follow()
     {
         _target = WindowTracker.Instance.ForegroundWindow;
+        // KuryUI's own windows (Finder) draw their own red, yellow and green buttons: a second set over them would double them.
+        if (_target != IntPtr.Zero && Win32.GetWindowThreadProcessId(_target, out uint targetPid) != 0 && targetPid == (uint)Environment.ProcessId)
+        {
+            HideOverlays();
+            return;
+        }
+        // An app that already has buttons from inside (WindowHookInjector) does not need a second set.
+        if (WindowHookInjector.IsHandledByHook(_target))
+        {
+            HideOverlays();
+            return;
+        }
+        // Task Manager and other programs running as administrator: Windows refuses the close and minimise KuryUI would send them, so
+        // dots there could not work. Leave their own Windows buttons alone.
+        if (WindowHookInjector.IsAboveUs(_target) || WindowHookInjector.IsExcludedWindow(_target))
+        {
+            HideOverlays();
+            return;
+        }
+        // Games get no buttons or title-bar cover (a window over a full-screen game knocks it out of full screen).
         if (_target == IntPtr.Zero || !Win32.IsWindow(_target) || Win32.IsIconic(_target) || !HasCaption(_target)
+            || GameDetector.IsGameProcess(_target)
             || WindowTracker.Instance.IsFullScreenOn(Win32.GetMonitorInfoFor(_target).rcMonitor))
         {
-            if (IsVisible) Hide();
-            UpdateCover(default, 1, false);
+            HideOverlays();
             return;
         }
 
-        var r = Win32.GetFrameBounds(_target);
-        double s = Win32.GetScaleForMonitorRect(r);
-        if (r.Width < 220 * s || r.Height < 80 * s) { if (IsVisible) Hide(); UpdateCover(r, s, false); return; }
-
-        UpdateCover(r, s, true);
-        if (_target != _sampledFor && Control.MouseButtons == MouseButtons.None)
+        // The green button shows "expand" on a window that can still grow and "restore" on one that is already maximised.
+        if (_zoomGlyph != null)
         {
-            _sampledFor = _target;
+            var glyph = Win32.IsZoomed(_target) ? RestoreGeometry : ExpandGeometry;
+            if (!ReferenceEquals(_zoomGlyph.Data, glyph)) _zoomGlyph.Data = glyph;
+        }
+
+        var frame = Win32.GetFrameBounds(_target);
+        var r = frame;
+        // Only the part of the window inside the work area is visible: a maximised window reports bounds that include the frame pushed
+        // off the screen, and any window can reach up under the menu bar. The title bar starts where the window becomes visible.
+        var workArea = Win32.GetMonitorInfoFor(_target).rcWork;
+        if (r.Top < workArea.Top) r.Top = workArea.Top;
+        if (Win32.IsZoomed(_target))
+        {
+            if (r.Left < workArea.Left) r.Left = workArea.Left;
+            if (r.Right > workArea.Right) r.Right = workArea.Right;
+        }
+        double s = Win32.GetScaleForMonitorRect(r);
+        if (r.Width < 220 * s || r.Height < 80 * s) { HideOverlays(); return; }
+
+        // The real height of the visible title bar (it differs per app, per DPI, and between restored and maximised windows), so the
+        // dots are centred in it and the cover never reaches into the app below it. Not looked at on screen while a button is held.
+        bool dragging = Control.MouseButtons != MouseButtons.None;
+        int barPx = TitleBarMetrics.VisibleHeight(_target, frame, r.Top, s, !dragging);
+        // Too little of the bar in view (its top is under the menu bar): the dots would hang over the app's content.
+        if (barPx < TitleBarMetrics.MinDip * s)
+        {
+            HideOverlays();
+            return;
+        }
+
+        var settings = SettingsStore.Current;
+        bool? buttonsRight = CaptionCoverWindow.ButtonsOnRight(_target, s, r, out var bounds);
+        bool fixedLeft = settings.WindowControlsPosition == "Left";
+        // An uncertain caption area or a fixed-right position across from the real buttons can hide app content.
+        if (buttonsRight is not bool right || (settings.WindowControlsPosition == "Right" && !right))
+        {
+            HideOverlays();
+            return;
+        }
+
+        ApplyLayout(right && !fixedLeft ? Layout.Right : Layout.Left);
+        bool targetChanged = _target != _sampledFor;
+        bool sampleAgain = false;
+        if (!fixedLeft || !right || settings.HideWindowsCaptionButtons)
+        {
+            _cover ??= new CaptionCoverWindow();
+            sampleAgain = !_cover.Cover(r, s, _target, right, bounds, barPx);
+        }
+        else if (_cover?.IsVisible == true) _cover.Hide();
+
+        if (sampleAgain || (targetChanged && !dragging))
+        {
             _resample.Stop();
             _resample.Start();
         }
+        _sampledFor = _target;
         if (!IsVisible) Show();
-        // Vertically centered in a standard ~32 DIP Windows title bar.
-        int y = r.Top + (int)Math.Round((32 - BarH) / 2 * s);
         int w = (int)Math.Ceiling(W * s);
-        // "Right" puts the buttons where the Windows buttons were, so they never cover app content.
-        int x = SettingsStore.Current.WindowControlsPosition == "Right" ? r.Right - w - (int)(4 * s) : r.Left + 1;
-        PlacePx(x, Math.Max(r.Top, y), w, (int)Math.Ceiling(BarH * s));
+        int x = _layout == Layout.Right ? r.Right - w - (int)(4 * s) : r.Left + 1;
+        int y = r.Top, h = barPx;   // the strip is the bar itself; its content is centred vertically
+        if (bounds.Height > 0 && (_layout == Layout.Right) == right) { y = bounds.Top; h = bounds.Height; }   // the real caption-button area
+        // Keep the dots on the screen: a window dragged partly off an edge must not carry them away with it.
+        var mon = Win32.GetMonitorInfoFor(_target).rcMonitor;
+        x = Math.Max(mon.Left, Math.Min(x, mon.Right - w));
+        y = Math.Max(mon.Top, Math.Min(y, mon.Bottom - h));
+        PlacePx(x, y, w, h);
     }
 
     private static bool HasCaption(IntPtr hwnd)

@@ -21,10 +21,7 @@ public sealed class MacContextMenu : IDisposable
     private const int WH_MOUSE_LL = 14, WM_RBUTTONDOWN = 0x0204, WM_RBUTTONUP = 0x0205;
 
     private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
-    [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr hMod, uint thread);
-    [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
     [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string name);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Win32.POINT p);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
@@ -57,13 +54,12 @@ public sealed class MacContextMenu : IDisposable
     public void Start()
     {
         if (_hook != IntPtr.Zero) return;
-        using var module = Process.GetCurrentProcess().MainModule;
-        _hook = SetWindowsHookEx(WH_MOUSE_LL, _proc, GetModuleHandle(module?.ModuleName), 0);
+        _hook = InputHookThread.Install(WH_MOUSE_LL, _proc);
     }
 
     public void Stop()
     {
-        if (_hook != IntPtr.Zero) { UnhookWindowsHookEx(_hook); _hook = IntPtr.Zero; }
+        if (_hook != IntPtr.Zero) { InputHookThread.Uninstall(_hook); _hook = IntPtr.Zero; }
         Application.Current?.Dispatcher.BeginInvoke(() => _menu?.CloseMenu());
     }
 
@@ -294,6 +290,9 @@ public sealed class MacContextMenu : IDisposable
         if (desktop)
         {
             list.Add(null);
+            list.Add(new GlassMenu.Entry("Add Widget", Sub: WidgetMenu));
+            list.Add(Item(Widgets.WidgetHost.EditWidgetsText, () => App.Instance.ShowSettings("Desktop")));
+            list.Add(null);
             list.Add(Item(L.Pick("Change Wallpaper…", "Đổi hình nền…"), () => Launch.Settings("personalization-background")));
             list.Add(Item(L.Pick("Display Settings…", "Cài đặt hiển thị…"), () => Launch.Settings("display")));
         }
@@ -303,6 +302,19 @@ public sealed class MacContextMenu : IDisposable
         }
         list.Add(null);
         list.Add(Item(L.Pick("Show More Options…", "Hiện thêm tùy chọn…"), () => Replay(true), L.Pick("Shift+Right-click", "Shift+Chuột phải")));
+        return list;
+    }
+
+    /// <summary>The widget picker: one entry per widget kind, so new kinds show up here without changing the desktop menu.</summary>
+    private List<GlassMenu.Entry> WidgetMenu()
+    {
+        var list = new List<GlassMenu.Entry>();
+        foreach (var kind in Widgets.WidgetLayout.Kinds)
+        {
+            string k = kind;
+            string name = k switch { "Stats" => "System Stats", "Year" => "Year Progress", "SpeedTest" => "Speed Test", _ => k };
+            list.Add(Item(name, () => AddWidget(k)));
+        }
         return list;
     }
 
@@ -322,6 +334,23 @@ public sealed class MacContextMenu : IDisposable
     }
 
     // ---------- actions ----------
+    /// <summary>Adds a desktop widget, turning widgets on first if they are off.</summary>
+    private static void AddWidget(string kind)
+    {
+        try
+        {
+            var host = Widgets.WidgetHost.Instance;
+            if (!SettingsStore.Current.WidgetsEnabled)
+            {
+                SettingsStore.Current.WidgetsEnabled = true;
+                host.Add(kind);
+                host.Apply();
+            }
+            else host.Add(kind);
+        }
+        catch (Exception ex) { Log("add widget failed: " + ex.Message); }
+    }
+
     private static void ShowProperties(string path)
     {
         try { Process.Start(new ProcessStartInfo(path) { Verb = "properties", UseShellExecute = true }); } catch { }

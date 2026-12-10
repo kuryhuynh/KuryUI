@@ -25,7 +25,7 @@ public static class FileOps
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SHFileOperation(ref SHFILEOPSTRUCT op);
 
-    private const uint FO_MOVE = 0x1, FO_DELETE = 0x3;
+    private const uint FO_MOVE = 0x1, FO_COPY = 0x2, FO_DELETE = 0x3;
     private const ushort FOF_NOCONFIRMATION = 0x10, FOF_ALLOWUNDO = 0x40;
 
     /// <summary>Moves files/folders to the Recycle Bin (no "are you sure" prompt, like macOS; still restorable).</summary>
@@ -35,6 +35,10 @@ public static class FileOps
     /// <summary>Moves files/folders into a folder.</summary>
     public static Task MoveAsync(IEnumerable<string> paths, string folder) =>
         Run(new SHFILEOPSTRUCT { wFunc = FO_MOVE, pFrom = Multi(paths), pTo = folder + "\0\0", fFlags = FOF_ALLOWUNDO });
+
+    /// <summary>Copies files/folders into a folder (Windows asks what to do about name clashes).</summary>
+    public static Task CopyAsync(IEnumerable<string> paths, string folder) =>
+        Run(new SHFILEOPSTRUCT { wFunc = FO_COPY, pFrom = Multi(paths), pTo = folder + "\0\0", fFlags = FOF_ALLOWUNDO });
 
     // The API wants a double-null-terminated list.
     private static string Multi(IEnumerable<string> paths) => string.Join("\0", paths) + "\0\0";

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using KuryUI.Native;
@@ -29,6 +29,28 @@ public static class Launch
         }
     }
 
+    /// <summary>The program file an app is started from (null for Store apps, which have none Windows can elevate).</summary>
+    public static string AdminExe(string exePath, string aumid = null)
+    {
+        string exe = exePath ?? (aumid != null ? AppCatalog.ResolveAppsFolderPath(aumid) : null);
+        return !string.IsNullOrEmpty(exe) && File.Exists(exe) ? exe : null;
+    }
+
+    /// <summary>Starts a program with administrator rights (Windows asks for permission). Cancelling that is not an error.</summary>
+    public static void RunAsAdmin(string exe)
+    {
+        if (string.IsNullOrEmpty(exe)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(exe) ?? "" });
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { }   // the permission prompt was cancelled
+        catch (Exception ex)
+        {
+            MessageBox.Show(Loc.F("Couldn't start \"{0}\" as administrator.\n\n{1}", exe, ex.Message), "KuryUI", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     /// <summary>Opens KuryUI Terminal (in <paramref name="directory"/> when given, as a new tab if it is already open); if it can't start, falls back to Command Prompt.</summary>
     public static void Terminal(bool newTab = false, string directory = null)
     {
@@ -48,28 +70,39 @@ public static class Launch
 
     public static void Settings(string page = "") => Open("ms-settings:" + page);
 
-    public static void Sleep() => Win32.SetSuspendState(false, false, false);
+    [System.Runtime.InteropServices.DllImport("powrprof.dll")] private static extern uint GetPwrCapabilities(IntPtr caps);
+
+    /// <summary>Whether this PC has a classic sleep state (S1 to S3) or hibernation. Many laptops only have Modern Standby, which the classic call cannot enter.</summary>
+    private static bool HasClassicSleep()
+    {
+        IntPtr caps = System.Runtime.InteropServices.Marshal.AllocHGlobal(128);
+        try
+        {
+            for (int i = 0; i < 128; i++) System.Runtime.InteropServices.Marshal.WriteByte(caps, i, 0);
+            if (GetPwrCapabilities(caps) != 0) return true;   // unknown: just try
+            // SYSTEM_POWER_CAPABILITIES: PowerButton, SleepButton, Lid, then SystemS1, S2, S3, S4
+            for (int i = 3; i <= 6; i++) if (System.Runtime.InteropServices.Marshal.ReadByte(caps, i) != 0) return true;
+            return false;
+        }
+        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(caps); }
+    }
+
+    public static void Sleep()
+    {
+        if (HasClassicSleep()) { Win32.SetSuspendState(false, false, false); return; }
+        // Modern Standby has no call that goes there directly: lock the PC (the screen stays on, showing the lock screen),
+        // and Windows drops into its low-power state by itself after the idle time set in Windows.
+        Lock();
+    }
 
     public static void Lock() => Win32.LockWorkStation();
 
-    public static void Restart()
-    {
-        if (Confirm(L.Pick("Are you sure you want to restart your computer now?", "Bạn có chắc muốn khởi động lại máy tính ngay bây giờ?"), L.Pick("Restart", "Khởi động lại")))
-            Process.Start(new ProcessStartInfo("shutdown", "/r /t 0") { CreateNoWindow = true, UseShellExecute = false });
-    }
+    /// <summary>Restart, shut down and log out open the full-screen power menu with a countdown (click again to go right away).</summary>
+    public static void Restart() => KuryUI.App.Instance.ShowPowerMenu(KuryUI.Shell.PowerAction.Restart);
+    public static void ShutDown() => KuryUI.App.Instance.ShowPowerMenu(KuryUI.Shell.PowerAction.ShutDown);
+    public static void LogOut() => KuryUI.App.Instance.ShowPowerMenu(KuryUI.Shell.PowerAction.LogOut);
 
-    public static void ShutDown()
-    {
-        if (Confirm(L.Pick("Are you sure you want to shut down your computer now?", "Bạn có chắc muốn tắt máy tính ngay bây giờ?"), L.Pick("Shut Down", "Tắt máy")))
-            Process.Start(new ProcessStartInfo("shutdown", "/s /t 0") { CreateNoWindow = true, UseShellExecute = false });
-    }
-
-    public static void LogOut()
-    {
-        if (Confirm(L.Pick($"Are you sure you want to sign out {Environment.UserName}?", $"Bạn có chắc muốn đăng xuất tài khoản {Environment.UserName}?"), L.Pick("Log Out", "Đăng xuất")))
-            Process.Start(new ProcessStartInfo("shutdown", "/l") { CreateNoWindow = true, UseShellExecute = false });
-    }
-
-    private static bool Confirm(string message, string title) =>
-        MessageBox.Show(message, title, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+    public static void RestartNow() => Process.Start(new ProcessStartInfo("shutdown", "/r /t 0") { CreateNoWindow = true, UseShellExecute = false });
+    public static void ShutDownNow() => Process.Start(new ProcessStartInfo("shutdown", "/s /t 0") { CreateNoWindow = true, UseShellExecute = false });
+    public static void LogOutNow() => Process.Start(new ProcessStartInfo("shutdown", "/l") { CreateNoWindow = true, UseShellExecute = false });
 }

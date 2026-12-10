@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -42,11 +42,19 @@ public partial class MenuBarWindow : OverlayWindow
         _clockTimer.Tick += (_, _) => UpdateClock();
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _statusTimer.Tick += (_, _) => UpdateStatus();
+        // Checked several times a second, whether or not auto-hide is on: a bar left over a game for a moment makes it give up full screen.
+        _fullScreenTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _fullScreenTimer.Tick += (_, _) => QuickFullScreenCheck();
+        _fullScreenTimer.Start();
+        GameDetector.AboutToActivate += OnGameAboutToActivate;
 
         BuildMenuTitles();
+        InitStatusItems();
+        InitTitleBarDrag();
         LogoButton.MouseEnter += Title_MouseEnter;
         AppNameButton.MouseEnter += Title_MouseEnter;
         L.LanguageChanged += OnLanguageChanged;
+        SizeChanged += (_, _) => { FitMedia(); PlaceClock(SettingsStore.Current); };
         Loaded += OnLoaded;
         Closed += OnClosed;
     }
@@ -96,24 +104,32 @@ public partial class MenuBarWindow : OverlayWindow
         UpdateClock();
         UpdateStatus();
         _clockTimer.Start();
+        _statusTimer.Interval = Efficiency.Interval(Poll.MenuBarStatus);
         _statusTimer.Start();
+        Efficiency.Changed += OnEfficiencyChanged;
         SystemStatus.MediaChanged += OnMediaChanged;
         _ = SystemStatus.InitMediaAsync();
         BackgroundAppService.Instance.Changed += OnBackgroundChanged;
         BackgroundAppService.Instance.Start();
     }
 
+    private void OnEfficiencyChanged() => _statusTimer.Interval = Efficiency.Interval(Poll.MenuBarStatus);
+
     private void OnClosed(object sender, EventArgs e)
     {
         L.LanguageChanged -= OnLanguageChanged;
+        Efficiency.Changed -= OnEfficiencyChanged;
         WindowTracker.Instance.ForegroundChanged -= OnForegroundChanged;
         WindowTracker.Instance.ForegroundChanged -= ReassertOnTop;
         _clockTimer.Stop();
         _statusTimer.Stop();
+        _fullScreenTimer.Stop();
+        GameDetector.AboutToActivate -= OnGameAboutToActivate;
         _edgeTimer.Stop();
         CompositionTarget.Rendering -= OnSlideFrame;
         SystemStatus.MediaChanged -= OnMediaChanged;
         BackgroundAppService.Instance.Changed -= OnBackgroundChanged;
+        ItemsChanged -= ApplyItemLayout;
         _appBar?.Dispose();
     }
 
@@ -140,9 +156,7 @@ public partial class MenuBarWindow : OverlayWindow
     private void CheckFullScreen()
     {
         ReassertOnTop();
-        bool full = WindowTracker.Instance.IsFullScreenOn(MonitorRect);
-        if (full && IsVisible) Hide();
-        else if (!full && !IsVisible && !_autoHidden) { Show(); _appBar?.UpdatePosition(); }
+        QuickFullScreenCheck();
     }
 
     // ===================== auto-hide =====================
@@ -153,6 +167,34 @@ public partial class MenuBarWindow : OverlayWindow
     private double _slideFrom, _slideTo;
     private DateTime _slideStart;
     private bool _sliding;
+
+    private readonly DispatcherTimer _fullScreenTimer;
+
+    private void OnGameAboutToActivate()
+    {
+        _lastFullScreen = DateTime.Now;   // stays released until the game is up (or never came)
+        _appBar?.Suspend();
+    }
+
+    /// <summary>Hides the bar while a game or full-screen app is in front, and brings it back after a calm moment.</summary>
+    private DateTime _lastFullScreen = DateTime.MinValue;
+
+    private void QuickFullScreenCheck()
+    {
+        bool full = WindowTracker.Instance.IsFullScreenOn(MonitorRect);
+        if (full)
+        {
+            _lastFullScreen = DateTime.Now;
+            _appBar?.Suspend();   // the game gets the whole display
+            if (IsVisible) Hide();
+            return;
+        }
+
+        // Return only after the game has been gone a moment: focus flickers around game launches and switches.
+        if ((DateTime.Now - _lastFullScreen).TotalMilliseconds <= 700) return;
+        _appBar?.Resume();
+        if (!IsVisible && !_autoHidden) { Show(); _appBar?.UpdatePosition(); }
+    }
 
     private void EdgeTick()
     {
@@ -166,10 +208,13 @@ public partial class MenuBarWindow : OverlayWindow
 
         if (_autoHidden)
         {
-            // A short touch of the top edge brings it back (not just brushing past it).
-            if (atEdge) { if (_edgeSince == DateTime.MaxValue) _edgeSince = DateTime.Now; }
+            // Staying at the top edge brings it back. The delay and the ignored corners are set in Settings → Menu Bar.
+            var s = SettingsStore.Current;
+            int cornerPx = (int)Math.Ceiling(s.MenuBarCornerIgnoreWidth * Win32.GetScaleForScreen(_screen));
+            bool inIgnoredCorner = p.X < mon.Left + cornerPx || p.X >= mon.Right - cornerPx;
+            if (atEdge && !inIgnoredCorner) { if (_edgeSince == DateTime.MaxValue) _edgeSince = DateTime.Now; }
             else _edgeSince = DateTime.MaxValue;
-            if (_edgeSince != DateTime.MaxValue && (DateTime.Now - _edgeSince).TotalMilliseconds > 120 && !GameFullScreen())
+            if (_edgeSince != DateTime.MaxValue && (DateTime.Now - _edgeSince).TotalMilliseconds >= s.MenuBarRevealDelayMs && !GameFullScreen())
                 SetAutoHidden(false);
         }
         else
@@ -187,8 +232,10 @@ public partial class MenuBarWindow : OverlayWindow
     {
         IntPtr fg = Win32.GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == Win32.GetShellWindow()) return false;
+        Win32.GetWindowThreadProcessId(fg, out uint pid);
+        if (pid == (uint)Environment.ProcessId) return false;   // KuryUI's own screens (All Apps covers the whole monitor) are not a game
         long style = Win32.GetWindowLongPtr(fg, Win32.GWL_STYLE).ToInt64();
-        if ((style & 0x00C00000L) != 0 || (style & 0x00040000L) != 0) return false; // title bar or resize frame: a normal window
+        if (((style & 0x00C00000L) != 0 || (style & 0x00040000L) != 0) && !GameDetector.IsGameProcess(fg)) return false; // title bar or resize frame = a normal window, unless it is a game
         Win32.GetWindowRect(fg, out var r);
         var m = MonitorRect;
         return r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;
@@ -240,6 +287,8 @@ public partial class MenuBarWindow : OverlayWindow
         var app = WindowTracker.Instance.ForegroundApp;
         AppNameText.Text = app?.Name ?? L.Get("MB_Desktop");
         MenuTitles.Visibility = app != null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateMenuProfile(app);   // a browser, File Explorer or VS Code get menus that suit them
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FitMedia));
     }
 
     // ===================== clock & status =====================
@@ -256,6 +305,42 @@ public partial class MenuBarWindow : OverlayWindow
             : now.ToString(s.ClockShowSeconds ? "h:mm:ss tt" : "h:mm tt", ci);
         ClockText.Text = s.ClockShowDate ? now.ToString("ddd d MMM", ci) + "   " + time : time;
         ReserveClockWidth(s, now, ci);
+        PlaceClock(s);
+    }
+
+    /// <summary>The clock's width in the middle of the bar (its text plus 6 DIPs of padding each side), used in both
+    /// places so the fit check gives the same answer before and after the clock moves.</summary>
+    private double CenteredClockWidth => ClockText.ActualWidth + 12;
+
+    /// <summary>
+    /// With ClockCentered on, the clock sits in the middle of the bar (as in elementary OS) while the status items leave
+    /// it room, and the app menus are clipped a gap before it. Otherwise, or while the items don't leave room, it stays
+    /// at the right end. Runs with every tick and on resize, and moves the clock only when its place changes.
+    /// </summary>
+    private void PlaceClock(AppSettings s)
+    {
+        bool inCenter = CenterHost.Child == ClockButton;
+        double clock = CenteredClockWidth;
+        double right = RightPanel.ActualWidth + RightPanel.Margin.Left + RightPanel.Margin.Right;
+        if (!inCenter) right -= ClockButton.ActualWidth + ClockButton.Margin.Left + ClockButton.Margin.Right;
+        bool center = s.ClockCentered && ClockText.ActualWidth > 0 && ClockPlacement.FitsCentered(ActualWidth, right, clock);
+
+        if (center != inCenter)
+        {
+            if (center) { RightPanel.Children.Remove(ClockButton); CenterHost.Child = ClockButton; }
+            else { CenterHost.Child = null; RightPanel.Children.Add(ClockButton); }
+            ClockButton.Padding = center ? new Thickness(6, 0, 6, 0) : new Thickness(0, 0, 6, 0);
+            ClockButton.Margin = center ? new Thickness(0, 3, 0, 3) : new Thickness(0, 3, 1, 3);
+            ClockText.TextAlignment = center ? TextAlignment.Center : TextAlignment.Right;
+        }
+
+        double limit = center ? ClockPlacement.LeftLimit(ActualWidth, clock, LeftPanel.Margin.Left) : double.PositiveInfinity;
+        if (LeftPanel.MaxWidth != limit)
+        {
+            LeftPanel.MaxWidth = limit;
+            // a capped panel left on Stretch would sit centred in its column
+            LeftPanel.HorizontalAlignment = center ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        }
     }
 
     /// <summary>
@@ -277,7 +362,6 @@ public partial class MenuBarWindow : OverlayWindow
         var ft = new FormattedText(template, ci, FlowDirection.LeftToRight,
             new Typeface(ClockText.FontFamily, ClockText.FontStyle, ClockText.FontWeight, ClockText.FontStretch),
             ClockText.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-        ClockText.TextAlignment = TextAlignment.Right;
         ClockText.MinWidth = Math.Ceiling(ft.WidthIncludingTrailingWhitespace) + 1;
     }
 
@@ -299,6 +383,18 @@ public partial class MenuBarWindow : OverlayWindow
     {
         var s = SettingsStore.Current;
         ClipboardButton.Visibility = s.ClipboardHistory ? Visibility.Visible : Visibility.Collapsed;
+        UpdateExternalItems();
+
+        // More items: notifications, disks, brightness, and the microphone and camera while they are in use.
+        NotificationsButton.Visibility = s.MenuBarShowNotifications ? Visibility.Visible : Visibility.Collapsed;
+        NotificationsGlyph.Text = SystemStatus.GetDoNotDisturb() ? "\uE7ED" : "\uEA8F";   // a bell, crossed out while Do Not Disturb is on
+        DisksButton.Visibility = s.MenuBarShowDisks ? Visibility.Visible : Visibility.Collapsed;
+        InputButton.Visibility = s.MenuBarShowInputSource ? Visibility.Visible : Visibility.Collapsed;
+        if (s.MenuBarShowInputSource) { if (!_inputTimer.IsEnabled) { _inputTimer.Start(); RefreshInputSource(); } }
+        else _inputTimer.Stop();
+        if (_brightnessSupported == null) _brightnessSupported = await Task.Run(() => SystemStatus.GetBrightness() != null);
+        BrightnessButton.Visibility = s.MenuBarShowBrightness && _brightnessSupported == true ? Visibility.Visible : Visibility.Collapsed;
+        UpdatePrivacy(s);
 
         // Battery
         var bat = SystemStatus.GetBattery();
@@ -313,7 +409,7 @@ public partial class MenuBarWindow : OverlayWindow
         }
 
         // Network
-        var net = SystemStatus.GetNetwork();
+        var net = SystemStatus.GetNetworkCached();
         WifiGlyph.Text = net.Connected && !net.IsWifi ? "" : "";
         WifiGlyph.Opacity = net.Connected ? 1 : 0.35;
         WifiButton.ToolTip = net.Connected ? (net.Name ?? L.Pick("Connected", "Đã kết nối")) : L.Pick("Not connected", "Chưa kết nối");
@@ -323,13 +419,72 @@ public partial class MenuBarWindow : OverlayWindow
             ? Visibility.Visible : Visibility.Collapsed;
 
         // Volume
-        float v = AudioVolume.GetVolume();
-        bool mute = AudioVolume.GetMute();
-        VolumeButton.Visibility = v < 0 ? Visibility.Collapsed : Visibility.Visible;
-        VolumeGlyph.Text = mute ? "" : v <= 0.001 ? "" : v < 0.34 ? "" : v < 0.67 ? "" : "";
-        VolumeButton.ToolTip = mute ? L.Pick("Muted", "Đã tắt tiếng") : L.Pick($"Volume {(int)Math.Round(v * 100)}%", $"Âm lượng {(int)Math.Round(v * 100)}%");
+        var (v, mute) = AudioVolume.GetVolumeAndMute();
+        if (v < 0) { await Task.Delay(150); (v, mute) = AudioVolume.GetVolumeAndMute(); }   // Windows briefly has no answer while it reshuffles audio devices: ask again
+        // Once the sound item has shown, it stays: while Windows has no answer (headphones connecting, devices switching) it keeps its last look.
+        // It is only hidden on a PC that has never had a sound device.
+        if (v >= 0) { _volumeSeen = true; VolumeButton.Visibility = Visibility.Visible; }
+        else if (!_volumeSeen) VolumeButton.Visibility = Visibility.Collapsed;
+        if (v >= 0) VolumeGlyph.Text = mute ? "" : v <= 0.001 ? "" : v < 0.34 ? "" : v < 0.67 ? "" : "";
+        if (v >= 0) VolumeButton.ToolTip = mute ? L.Pick("Muted", "Đã tắt tiếng") : L.Pick($"Volume {(int)Math.Round(v * 100)}%", $"Âm lượng {(int)Math.Round(v * 100)}%");
 
         await UpdateMediaAsync();
+        UpdateOverflowButton();
+    }
+
+    /// <summary>
+    /// The song's name is only shown while there is room for it. When the app menus on the left and the items on the right
+    /// would run into each other, only the play or pause icon is left.
+    /// </summary>
+    private void FitMedia()
+    {
+        try
+        {
+            if (MediaButton.Visibility != Visibility.Visible || ActualWidth <= 0) return;
+            MediaText.Visibility = Visibility.Visible;   // measure with the name in place
+            var inf = new Size(double.PositiveInfinity, double.PositiveInfinity);
+            LeftPanel.Measure(inf);
+            RightPanel.Measure(inf);
+            bool crowded;
+            if (SettingsStore.Current.ClockCentered)
+            {
+                // the song's name gives way first, so the clock can stay in the middle
+                double right = RightPanel.DesiredSize.Width;
+                if (RightPanel.Children.Contains(ClockButton)) right -= ClockButton.DesiredSize.Width;
+                crowded = !ClockPlacement.FitsCentered(ActualWidth, right, CenteredClockWidth);
+            }
+            else crowded = LeftPanel.DesiredSize.Width + RightPanel.DesiredSize.Width + 40 > ActualWidth;
+            MediaText.Visibility = crowded ? Visibility.Collapsed : Visibility.Visible;
+            MediaGlyph.Margin = crowded ? new Thickness(0) : new Thickness(0, 0, 6, 0);
+        }
+        catch { }
+    }
+
+    private bool? _brightnessSupported;
+    private bool _volumeSeen;
+
+    /// <summary>The microphone shows orange while an app records (and stays while it is muted), the camera green while one uses it.</summary>
+    private void UpdatePrivacy(AppSettings s)
+    {
+        if (!s.MenuBarShowPrivacy) { MicButton.Visibility = CameraButton.Visibility = Visibility.Collapsed; return; }
+        var orange = new SolidColorBrush(Color.FromRgb(0xFF, 0x9F, 0x0A));
+        var green = new SolidColorBrush(Color.FromRgb(0x30, 0xD1, 0x58));
+
+        var mic = PrivacyUsage.InUse("microphone");
+        bool muted = AudioVolume.GetMicMute() || PrivacyUsage.AccessOff("microphone");
+        MicButton.Visibility = Visibility.Visible;   // always there, so the mute switch can be reached
+        if (mic.Count > 0) MicGlyph.Foreground = orange; else MicGlyph.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
+        MicGlyph.Text = muted ? "\uF781" : "\uE720";   // a slashed microphone while muted
+        MicGlyph.Opacity = 1;
+        MicButton.ToolTip = (muted ? "Microphone muted" : "Microphone") + (mic.Count > 0 ? " · in use by " + string.Join(", ", mic) : "");
+
+        var cam = PrivacyUsage.InUse("webcam");
+        bool camOff = PrivacyUsage.AccessOff("webcam");
+        CameraButton.Visibility = Visibility.Visible;
+        if (cam.Count > 0) CameraGlyph.Foreground = green; else CameraGlyph.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
+        CameraSlash.Visibility = camOff ? Visibility.Visible : Visibility.Collapsed;
+        CameraGlyph.Opacity = 1;
+        CameraButton.ToolTip = (camOff ? "Camera off for all apps" : "Camera") + (cam.Count > 0 ? " · in use by " + string.Join(", ", cam) : "");
     }
 
     /// <summary>Now-playing item; also runs the instant a track or play state changes.</summary>
@@ -343,36 +498,77 @@ public partial class MenuBarWindow : OverlayWindow
             MediaText.Text = string.IsNullOrWhiteSpace(media.Artist) ? media.Title : $"{media.Title} — {media.Artist}";
         }
         else MediaButton.Visibility = Visibility.Collapsed;
+        FitMedia();
     }
 
     private void OnMediaChanged() => Dispatcher.BeginInvoke(async () => { try { await UpdateMediaAsync(); } catch { } });
 
     // ===================== status item clicks =====================
-    private void Clock_Click(object sender, RoutedEventArgs e) => Win32.PressKeys(Win32.VK_LWIN, (byte)'N'); // Notification center
-    private void Battery_Click(object sender, RoutedEventArgs e) => Launch.Settings("batterysaver");
-    private async void Wifi_RightClick(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        await ShowWifiAsync();
-    }
-
+    private void Clock_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(ClockButton, () => new CalendarPopup());
+    private void Battery_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(BatteryButton, () => new BatteryPopup());
     private async void Wifi_Click(object sender, RoutedEventArgs e) => await ShowWifiAsync();
 
     private async Task ShowWifiAsync()
     {
         _popup?.CloseMenu();
-        var p = WifiButton.PointToScreen(new Point(0, ActualHeight));
+        var p = AnchorPoint(WifiButton);
         await NetworkMenus.ShowWifiMenuAsync((int)p.X - 2, (int)p.Y + 2);
     }
 
     private async void Bluetooth_Click(object sender, RoutedEventArgs e)
     {
         _popup?.CloseMenu();
-        var p = BluetoothButton.PointToScreen(new Point(0, ActualHeight));
+        var p = AnchorPoint(BluetoothButton);
         await NetworkMenus.ShowBluetoothMenuAsync((int)p.X - 2, (int)p.Y + 2);
     }
 
     private void Volume_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(VolumeButton, () => new VolumePopup());
+    private void Mic_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(MicButton, () => new PrivacyPopup("microphone"));
+    private void Camera_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(CameraButton, () => new PrivacyPopup("webcam"));
+    // ---------- input method chip (中 / 英 / EN…) ----------
+    private readonly DispatcherTimer _inputTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private IntPtr _inputTarget;      // the window in front that is not KuryUI's own (a click on the menu bar must not make the chip read KuryUI)
+    private bool _inputCanSwitch;
+    private bool _inputBusy;
+    private bool _inputTimerHooked;
+
+    private void RefreshInputSource()
+    {
+        if (!_inputTimerHooked) { _inputTimerHooked = true; _inputTimer.Tick += (_, _) => RefreshInputSource(); }
+        if (InputButton.Visibility != Visibility.Visible || _inputBusy) return;
+        IntPtr fg = Win32.GetForegroundWindow();
+        if (fg != IntPtr.Zero)
+        {
+            Win32.GetWindowThreadProcessId(fg, out uint pid);
+            if (pid != (uint)Environment.ProcessId) _inputTarget = fg;
+        }
+        IntPtr target = _inputTarget;
+        _inputBusy = true;
+        // Asking another program's IME can wait a moment when that program is busy: not on the UI thread.
+        _ = Task.Run(() => InputSource.Read(target)).ContinueWith(t =>
+        {
+            _inputBusy = false;
+            if (t.Status != TaskStatus.RanToCompletion) return;
+            var state = t.Result;
+            InputText.Text = state.Text;
+            InputButton.ToolTip = (string.IsNullOrEmpty(state.Name) ? "Input method" : state.Name) + (state.CanSwitchMode ? Environment.NewLine + "Click to switch between native and letters" : Environment.NewLine + "Click for keyboard settings");
+            _inputCanSwitch = state.CanSwitchMode;
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    private void Input_Click(object sender, RoutedEventArgs e)
+    {
+        if (_inputCanSwitch && _inputTarget != IntPtr.Zero)
+        {
+            IntPtr target = _inputTarget;
+            _ = Task.Run(() => InputSource.ToggleMode(target)).ContinueWith(_ => RefreshInputSource(), TaskScheduler.FromCurrentSynchronizationContext());
+        }
+        else Launch.Settings("regionlanguage");
+    }
+
+    private void Disks_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(DisksButton, () => new DisksPopup());
+    private void Brightness_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(BrightnessButton, () => new BrightnessPopup());
+    private void Notifications_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(NotificationsButton, () => new NotificationsPopup());
 
     private void Search_Click(object sender, RoutedEventArgs e) => App.Instance.ToggleLauncher();
     private void ControlCenter_Click(object sender, RoutedEventArgs e) => App.Instance.ToggleControlCenter(_screen);
@@ -394,14 +590,31 @@ public partial class MenuBarWindow : OverlayWindow
         popup.PopupClosed += () =>
         {
             owner.Tag = null;
+            TurnArrow(owner, false);
             if (_popup == popup) { _popup = null; _popupOwner = null; }
             UpdateStatus();
         };
         owner.Tag = "Open";
+        TurnArrow(owner, true);
         _popup = popup;
         _popupOwner = owner;
-        var pt = owner.PointToScreen(new Point(0, ActualHeight));
-        popup.ShowAt((int)pt.X - 2, (int)pt.Y + 4);
+        var pt = AnchorPoint(owner);
+        // A clock in the middle of the bar opens its calendar centred under it; anywhere else a popup starts at its button's left edge.
+        if (owner == ClockButton && CenterHost.Child == ClockButton && PresentationSource.FromVisual(owner) != null)
+        {
+            var middle = owner.PointToScreen(new Point(owner.ActualWidth / 2, 0));
+            popup.ShowAt((int)middle.X, (int)pt.Y + 4, centered: true);
+        }
+        else popup.ShowAt((int)pt.X - 2, (int)pt.Y + 4);
+    }
+
+    /// <summary>The background-apps arrow turns to point down while its popup is open, and back up when it closes.</summary>
+    private void TurnArrow(Button owner, bool open)
+    {
+        if (owner != BackgroundButton) return;
+        var anim = new System.Windows.Media.Animation.DoubleAnimation(open ? 180 : 0, TimeSpan.FromMilliseconds(220))
+        { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } };
+        BackgroundArrowRotate.BeginAnimation(RotateTransform.AngleProperty, anim);
     }
 
     // ---------- background apps: the arrow button opens the flyout; its tooltip shows how many there are ----------
@@ -430,11 +643,11 @@ public partial class MenuBarWindow : OverlayWindow
     }
 
     // ===================== menus =====================
-    private static readonly string[] Titles = { "File", "Edit", "View", "Window", "Help" };
-
     private void BuildMenuTitles()
     {
-        foreach (var title in Titles)
+        MenuTitles.Items.Clear();
+        _titleButtons.Clear();
+        foreach (var title in TitlesFor(_profile))
         {
             var b = new Button
             {
@@ -503,19 +716,20 @@ public partial class MenuBarWindow : OverlayWindow
         null,
         Item(L.Pick("Recent Files", "Tệp gần đây"), () => Launch.Open(@"shell:recent")),
         null,
-        Item(L.Pick("Force Quit…", "Buộc thoát ứng dụng…"), () => Launch.Open("taskmgr.exe"), "Ctrl+Shift+Esc"),
+        Item("Force Quit…", () => Launch.Open("taskmgr.exe"), "Ctrl+Shift+Esc"),
         null,
-        Item(L.Pick("Sleep", "Ngủ"), Launch.Sleep),
-        Item(L.Pick("Restart…", "Khởi động lại…"), Launch.Restart),
-        Item(L.Pick("Shut Down…", "Tắt máy…"), Launch.ShutDown),
+        Item("Sleep", () => App.Instance.ShowPowerMenu(KuryUI.Shell.PowerAction.Sleep)),
+        Item("Restart…", () => App.Instance.ShowPowerMenu(KuryUI.Shell.PowerAction.Restart)),
+        Item("Shut Down…", () => App.Instance.ShowPowerMenu(KuryUI.Shell.PowerAction.ShutDown)),
         null,
-        Item(L.Pick("Lock Screen", "Khóa màn hình"), Launch.Lock, "Win+L"),
-        Item(L.Pick($"Log Out {Environment.UserName}…", $"Đăng xuất {Environment.UserName}…"), Launch.LogOut),
+        Item("Lock Screen", () => App.Instance.ShowPowerMenu(KuryUI.Shell.PowerAction.Lock), "Win+L"),
+        Item(Loc.F("Log Out {0}…", Environment.UserName), () => App.Instance.ShowPowerMenu(KuryUI.Shell.PowerAction.LogOut)),
         null,
-        Item(L.Pick("Welcome to KuryUI…", "Chào mừng đến với KuryUI…"), () => App.Instance.ShowOnboarding()),
-        Item(L.Pick("KuryUI Settings…", "Cài đặt KuryUI…"), () => App.Instance.ShowSettings()),
-        Item(L.Pick("Check for Updates…", "Kiểm tra cập nhật…"), async () => Shell.ShortcutToast.Show("", await App.Instance.CheckForUpdates(manual: true))),
-        Item(L.Pick("Quit KuryUI", "Thoát KuryUI"), () => App.Instance.Quit()));
+        Item("Welcome to KuryUI…", () => App.Instance.ShowOnboarding()),
+        Item("KuryUI Settings…", () => App.Instance.ShowSettings()),
+        Item("Check for Updates…", async () => Shell.ShortcutToast.Show("", await App.Instance.CheckForUpdates(manual: true))),
+        Item("Restart KuryUI", () => App.Instance.Restart()),
+        Item("Quit KuryUI", () => App.Instance.Quit()));
 
     private List<GlassMenu.Entry> BuildAppMenu()
     {
@@ -549,6 +763,8 @@ public partial class MenuBarWindow : OverlayWindow
     {
         IntPtr t() => _menuTarget;
         const byte C = K.Ctrl, S = K.Shift;
+        var custom = ProfileMenu(title);
+        if (custom != null) return custom;
         return title switch
         {
             "File" => Menu(

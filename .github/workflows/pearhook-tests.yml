@@ -1,0 +1,21 @@
+name: PearHook tests
+
+# Builds the hook with warnings as errors and runs its unit tests whenever the native code changes.
+on:
+  pull_request:
+    paths: ['native/PearHook/**', '.github/workflows/pearhook-tests.yml']
+  push:
+    branches: [main]
+    paths: ['native/PearHook/**', '.github/workflows/pearhook-tests.yml']
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the hook
+        shell: pwsh
+        run: ./native/PearHook/build.ps1
+      - name: Run the tests
+        shell: pwsh
+        run: ./native/PearHook/test.ps1

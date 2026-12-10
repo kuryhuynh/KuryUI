@@ -25,6 +25,10 @@ $iscc = @("$env:ProgramFiles\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\I
     Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 was not found. Install it with: winget install JRSoftware.InnoSetup' }
 
+# The native part of the window buttons (needs the Visual Studio C++ build tools; the GitHub runner has them).
+& (Join-Path $root 'native\PearHook\build.ps1')
+if ($LASTEXITCODE -ne 0 -and $null -ne $LASTEXITCODE) { throw 'Building PearHook failed.' }
+
 Remove-Item $publish -Recurse -Force -ErrorAction SilentlyContinue
 dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true `
     -p:Version=$Version -p:KuryUIVersionLocked=true -p:DebugType=none -p:DebugSymbols=false -o $publish --nologo
@@ -34,7 +38,7 @@ if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
 $built = (Get-Item (Join-Path $publish 'KuryUI.exe')).VersionInfo.FileVersion
 if (-not $built.StartsWith($Version.Split('-')[0])) { throw "Version mismatch: asked for $Version but KuryUI.exe is $built." }
 
-& $iscc "/DAppVersion=$Version" "/DSourceDir=$publish" (Join-Path $root 'installer\KuryUI.iss')
+& $iscc "/DAppVersion=$Version" "/DAppVersionNumeric=$($Version.Split('-')[0])" "/DSourceDir=$publish" (Join-Path $root 'installer\KuryUI.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed.' }
 
 $out = Join-Path $root "dist\KuryUI-Setup-$Version.exe"

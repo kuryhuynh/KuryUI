@@ -219,6 +219,15 @@ public static class ThemeManager
             Set(r, "Brush.BarButtonBorder", Colors.Transparent);
         }
 
+        // The Dock plate when the user picked a corner radius: KuryUI draws the glass itself, because Windows' blur cannot take that
+        // shape. The same light tint the Settings window has over its blur, with a faint sheen from the top, so it reads as glass.
+        var glass = new LinearGradientBrush(
+            IsDark ? Color.FromArgb(0xA0, 0x34, 0x34, 0x3C) : Color.FromArgb(0xB4, 0xFC, 0xFC, 0xFE),
+            IsDark ? Color.FromArgb(0xA8, 0x1E, 0x1E, 0x24) : Color.FromArgb(0xA8, 0xEC, 0xED, 0xF3),
+            new Point(0.5, 0), new Point(0.5, 1));
+        glass.Freeze();
+        r["Brush.DockPlateGlass"] = glass;
+
         ThemeChanged?.Invoke();
     }
 
