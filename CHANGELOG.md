@@ -2,6 +2,11 @@
 
 All notable changes to KuryUI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.7.2] - 2026-12-10
+
+### Fixed
+- **No blur behind menus with Liquid Glass:** when Windows' *Transparency effects* is off (or Energy Saver turned it off), Windows draws no blur for any app. The warning and its **Turn on Transparency effects** button now sit right under the Theme choice in Settings → General, instead of on the Desktop & Stage page.
+
 ## [1.7.1] - 2026-12-10
 
 ### Fixed
