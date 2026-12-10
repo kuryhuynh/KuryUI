@@ -54,8 +54,9 @@
         </Style>
     </shell:OverlayWindow.Resources>
 
-    <!-- Solid surfaces: text behind a see-through settings window made long pages hard to read. -->
-    <Grid Background="{DynamicResource Brush.Window}">
+    <!-- Solid surfaces: text behind a see-through settings window made long pages hard to read. The Liquid Glass theme
+         makes them see-through again (ApplyGlassLook). -->
+    <Grid x:Name="Root" Background="{DynamicResource Brush.Window}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="236"/>
             <ColumnDefinition Width="*"/>

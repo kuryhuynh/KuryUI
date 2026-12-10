@@ -77,6 +77,7 @@ struct Lights
     BYTE  bgR, bgG, bgB; // title-bar colour (used when the strip covers the Windows buttons)
     bool  right;       // the layout used the last time we drew
     bool  active;      // the window is the one in use: from WM_NCACTIVATE, which says so before the foreground window changes
+    BYTE  activeMisses; // polls in a row where `active` disagreed with the foreground window (a lost WM_NCACTIVATE)
     BYTE  rememberedActive[3], rememberedInactive[3]; // the last good title-bar colour for each state (R, G, B)
     bool  haveActive, haveInactive;
     int   extra;       // extra width (px) extending towards the title bar while the app moves its own caption buttons
@@ -886,6 +887,11 @@ LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l)
         if (w == TimerResample) { KillTimer(h, TimerResample); L->extra = 0; L->minW = 0; Reposition(L, true); }
         else if (w == TimerPoll)
         {
+            // WM_NCACTIVATE is sometimes never sent (an app that swallows it, a switch while the window was hidden), which left the
+            // buttons grey on the window in use. Two polls in a row that disagree with the foreground window settle it.
+            bool fgActive = OwnerIsActive(L->owner);
+            if (fgActive == L->active) L->activeMisses = 0;
+            else if (++L->activeMisses >= 2) { L->active = fgActive; L->activeMisses = 0; Reposition(L); }
             Layout m = LayoutFor(L);
             if (!m.available && L->captionSide == 0 && !IsIconic(L->owner)) Reposition(L, true);
             if (!m.cover || !IsWindowVisible(h)) return 0;
@@ -989,6 +995,7 @@ void Attach(HWND h)
 
     slot->hover = slot->down = -1;
     slot->active = OwnerIsActive(h);
+    slot->activeMisses = 0;
     slot->born = GetTickCount64();
     {
         wchar_t cn[64];

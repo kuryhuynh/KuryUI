@@ -2,6 +2,14 @@
 
 All notable changes to KuryUI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.7.1] - 2026-12-10
+
+### Fixed
+- **Window buttons stuck grey:** when an app never told the in-app buttons it had become the active window, they stayed grey. They now check against the window in front and correct themselves within about half a second.
+
+### Changed
+- **Settings follows Liquid Glass:** with the Liquid Glass theme the Settings window, sidebar and cards are see-through glass; the other themes keep solid surfaces.
+
 ## [1.7.0] - 2026-12-10
 
 ### Added

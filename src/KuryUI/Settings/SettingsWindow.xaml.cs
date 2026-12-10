@@ -76,6 +76,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         BuildTerminalKeys();
         BuildLogoPresets();
         HideInlinePageTitles();
+        ApplyGlassLook();
         BuildNav();
         Nav.SelectedIndex = 0;
 
@@ -114,6 +115,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
 
     private void OnThemeChanged() => Dispatcher.BeginInvoke(() =>
     {
+        ApplyGlassLook();
         ApplyTitleBarTheme();
         BuildLogoPresets();
     });
@@ -1107,6 +1109,23 @@ public partial class SettingsWindow : Shell.OverlayWindow
     {
         foreach (var item in Nav.Items.OfType<ListBoxItem>())
             if (item.Tag as string == tag) { Nav.SelectedItem = item; return; }
+    }
+
+    /// <summary>Liquid Glass: the window, sidebar and cards let the wallpaper through; other themes keep them solid.</summary>
+    private void ApplyGlassLook()
+    {
+        if (ThemeManager.IsLiquidGlass)
+        {
+            Root.Background = null;
+            Sidebar.SetResourceReference(Border.BackgroundProperty, "Brush.GlassCard");
+            Resources["Brush.Card"] = Application.Current.FindResource("Brush.GlassCard");   // the Card style looks this up here first
+        }
+        else
+        {
+            Root.SetResourceReference(Panel.BackgroundProperty, "Brush.Window");
+            Sidebar.SetResourceReference(Border.BackgroundProperty, "Brush.Sidebar");
+            Resources.Remove("Brush.Card");
+        }
     }
 
     // ---------- sidebar ----------
