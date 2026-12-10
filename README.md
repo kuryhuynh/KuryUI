@@ -16,7 +16,6 @@ The Mac's menu bar, Dock, instant search, All Apps, Control Center and Stage Man
 
 [**⬇ Download for Windows**](https://github.com/kuryhuynh/KuryUI/releases/latest) &nbsp;·&nbsp; [Features](#what-you-get) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Contribute](CONTRIBUTING.md)
 
-
 <br>
 
 <img src="docs/screenshots/desktop-dark.png" alt="KuryUI desktop: menu bar on top and the Dock at the bottom" width="860">
@@ -58,7 +57,7 @@ The Dock holds your pinned and running apps. Icons grow as you hover, bounce whe
 
 Press **`Alt` + `Space`** (or **`Win` + `S`**) to find apps, files, settings pages and commands, or just type a sum.
 
-<img src="docs/screenshots/search-dark.png" alt="KuryUI search showing 12*(3+4) = 84" width="560">
+<img src="docs/screenshots/search-dark.png" alt="KuryUI search: one box for apps, files, settings and quick math" width="560">
 
 ### All Apps
 
@@ -141,7 +140,7 @@ Press **`Win` + `T`** to show KuryUI's own terminal, and press it again to hide 
 
 The installer can also add the everyday Linux commands to Command Prompt and style Windows Terminal to match.
 
-<img src="docs/screenshots/terminal-tabs-history.png" alt="KuryUI Terminal with two tabs and the command history panel open" width="780">
+<img src="docs/screenshots/terminal-tabs-history.png" alt="KuryUI Terminal with the command history panel open, next to the wg winget shortcuts" width="780">
 
 `ls`, `grep`, `cat`, `touch`, `head`, `tail`, `which`, `sed`, `awk`, `nano` and more work right in Command Prompt, with `ll`, `la`, `pwd` and `clear` as aliases. Windows' own commands keep priority, so nothing that relies on them breaks.
 
